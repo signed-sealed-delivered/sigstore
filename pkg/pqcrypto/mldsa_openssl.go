@@ -67,10 +67,61 @@ They have counterparts in mldsa_circle.go
 // Public() # returns public key that corresponds to this private key
 
 
+/*
+ * Sign() # signs message with the private key
+ *
+ * Large OCI artifacts should be hashed (SHA-256 or SHA-512) but it is unclear
+ * whether OpenSSL will handle this neatly with DigestSign functions.  This demo,
+ * therefore, does not hash before signing, but this functionality should be
+ * added before prod.
+*/
+func (priv *PQPrivateKey) Sign(message []byte) ([]byte, error) {
+	// get algorithm from PQPrivateKey
+	algorithm := &PQPrivateKey.Algorithm
+	msg_len := len(message)
 
-// Sign() # signs message with the private key
+	// parameters
+	C.size_t sig_len // passed to EVP_PKEY_sign to calculate required buffer size
+	C.unsigned_char *sig = nil // will hold address of signature buffer
+	const C.OSSL_PARAM params[] = {} // PUT SOMETHING HERE
+
+	// create key context and fetch signature algorithm
+	// Check that var definitions work
+	C.EVP_PKEY_CTX *sctx := C.EVP_PKEY_CTX_new_from_pkey(nil, pkey, nil)
+	C.EVP_SIGNATURE *sig_alg := C.EVP_SIGNATURE_fetch(nil, algorithm, nil)
+	
+	// Sign message
+	EVP_PKEY_sign_message_init(sctx, algorithm, params)
+	EVP_PKEY_sign(sctx, nil, &sig_len, message, msg_len) // calculate sig size by NULL buffer
+	sig = OPENSSL_zalloc(sig_len)
+	EVP_PKEY_sign(sctx, sig, &sig_len, message, msg_len)
+
+	// Clean up C, convert C array to Go bytes
+	signature := (*[sig_len]byte)(unsafe.Pointer(sig))[:sig_len:sig_len]
+	C.OPENSSL_free(sig)
+	C.EVP_SIGNATURE_free(algorithm)
+	C.EVP_PKEY_CTX_free(sctx)
+
+	return signature, nil
+}
 
 // Verify() # verifies a signature againts a message with the public key
+func (pub *PQPublicKey) Verify(message []byte, signature []byte) bool {
+
+	
+	EVP_PKEY_CTX *ctx
+	unsigned char *sig
+	size_t sig_len
+	EVP_PKEY *verify_key // must be set up as ML-DSA
+
+	// error check everything before formal verification
+	
+	// actual verification
+	ret = EVP_PKEY_verify(ctx, sig, sig_len, md
+
+	return true
+}
+
 
 
 // GenerateMLDSAKeyPair() # generates new ML-DSA key pair
@@ -110,7 +161,11 @@ func GenerateMLDSAKeyPair(algorithm string) (*PQPrivateKey, *PQPublicKey, error)
 	pubParam := "OSSL_PKEY_PARAM_PUB_KEY"
 
 	// generate key pair context for dynamically generating keys
-	C.EVP_PKEY_CTX *pctx = C.EVP_PKEY_CTZ_new_from_name(nil, algorithm, nil) // check NULL works	
+	C.EVP_PKEY_CTX *pctx = C.EVP_PKEY_CTX_new_from_name(nil, algorithm, nil) // check NULL works	
+	if (ctx = nil) {
+		// clean up previous C params if needed
+		goto(err) // need to specify error
+	}
 
 	// generate key, then extract key pair components
 	pkey := C.EVP_PKEY_Q_keygen(nil, nil, algorithm)
