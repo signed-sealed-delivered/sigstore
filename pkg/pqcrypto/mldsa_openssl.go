@@ -67,14 +67,50 @@ They have counterparts in mldsa_circle.go
 // Public() # returns public key that corresponds to this private key
 
 
+
+
+func GenerateMLDSAKeyPair(algorithm string) (*PQPrivateKey, *PQPublicKey, error) {
+	
+	var pub_len *C.char
+	var priv_len *C.char
+
+	// check for valid algo name, allocate C memory because
+	// OpenSSL funcs require C types
+	switch algorithm {
+	case AlgorithmMLDSA65: // "ML-DSA-65"
+		pub := C.size_t(make([]byte, mldsa65PubSize))
+		priv := C.size_t(make([]byte, mldsa65PrivSize))
+	
+	case AlgorithmMLDSA87: // "ML-DSA-87"
+		pub := C.size_t(make([]byte, mldsa87PubSize))
+		priv := C.size_t(make([]byte, mldsa87PrivSize))
+
+	// requires (char*, uint8_t*, uint8_t*)
+	C.generateKeyPair(algorithm_name, pub, priv)
+
+	// convert uint8_t arrays to Go byte arrays
+
+	// free C memory
+	C.EVP_PKEY_free
+}
+
+
+
+
+
+
+
+
 /*
- * Sign() # signs message with the private key
- *
- * Large OCI artifacts should be hashed (SHA-256 or SHA-512) but it is unclear
- * whether OpenSSL will handle this neatly with DigestSign functions.  This demo,
- * therefore, does not hash before signing, but this functionality should be
- * added before prod.
-*/
+
+
+// * Sign() # signs message with the private key
+//  *
+//  * Large OCI artifacts should be hashed (SHA-256 or SHA-512) but it is unclear
+//  * whether OpenSSL will handle this neatly with DigestSign functions.  This demo,
+//  * therefore, does not hash before signing, but this functionality should be
+//  * added before prod.
+
 func (priv *PQPrivateKey) Sign(message []byte) ([]byte, error) {
 	// get algorithm from PQPrivateKey
 	algorithm := &PQPrivateKey.Algorithm
@@ -127,26 +163,30 @@ func (pub *PQPublicKey) Verify(message []byte, signature []byte) bool {
 // GenerateMLDSAKeyPair() # generates new ML-DSA key pair
 func GenerateMLDSAKeyPair(algorithm string) (*PQPrivateKey, *PQPublicKey, error) {
 
+		priv := C.size_t(make([]byte, priv_len))
+	//
+	var pub_len *C.char
+	var priv_len *C.char
+
 	// check for valid algo name, allocate C memory because
 	// OpenSSL funcs require C types
 	switch algorithm {
-	case AlgorithmMLDSA65:
-		pub_len := mldsa65PubSize
-		priv_len := mldsa65PrivSize
+	case AlgorithmMLDSA65: // "ML-DSA-65"
+		pub_len = mldsa65PubSize
+		priv_len = mldsa65PrivSize
 		pub := C.size_t(make([]byte, pub_len))
 		priv := C.size_t(make([]byte, priv_len))
-		/*
-		Defer free here!	
-		*/
+		
+		//Defer free here!	
+		
 
-	case AlgorithmMLDSA87:
-		pub_len := mldsa87PubSize
-		priv_len := mldsa87PrivSize
+	case AlgorithmMLDSA87: // "ML-DSA-87"
+		pub_len = mldsa87PubSize
+		priv_len = mldsa87PrivSize
 		pub := C.size_t(make([]byte, pub_len))
-		priv := C.size_t(make([]byte, priv_len))
-		/*
-		Defer free here!
-		*/
+		
+		//Defer free here!
+		
 	default:
 		return nil, nil, fmt.Errorf("unsupported ML-DSA algorithm %s", algorithm)
 	}
@@ -168,7 +208,7 @@ func GenerateMLDSAKeyPair(algorithm string) (*PQPrivateKey, *PQPublicKey, error)
 	}
 
 	// generate key, then extract key pair components
-	pkey := C.EVP_PKEY_Q_keygen(nil, nil, algorithm)
+	pkey := C.EVP_PKEY_Q_keygen(nil, nil, algorithm) // generates random key
 	C.EVP_PKEY_get_octet_string_param(pkey, privParam, priv, C.sizeof(priv), &priv_len)
 	C.EVP_Pkey_get_octet_string_param(pkey, pubParam, pub, C.sizeof(pub), &pub_len)
 
@@ -185,10 +225,11 @@ func GenerateMLDSAKeyPair(algorithm string) (*PQPrivateKey, *PQPublicKey, error)
 		KeyData: pubKeyData
 	}
 
-	/*
-	Free all here!
-	*/
+	
+	//Free all here!
+	
 	
 	return &PQPrivateKey, &PQPublicKey, nil
 
 }
+*/
