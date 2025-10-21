@@ -14,19 +14,16 @@ void internalGenerateKeyPair(char* algorithm_name, int pub_size, int priv_size,
 			    uint8_t* pub, uint8_t* priv) {
 
 	// generate default context for global provider
+	// algorithm_name is "key_type"
 	EVP_PKEY_CTX * pctx = EVP_PKEY_CTX_new_from_name(NULL, algorithm_name, NULL);
 
-	// define:
-	// OSSL_PARAM_PRIV_KEY
-	// OSSL_PARAM_PUB_KEY
-
-	// generate keypair
+	// generate keypair the 'shorthand' way that does not require params
 	EVP_PKEY pkey = EVP_PKEY_Q_keygen(NULL, NULL, algorithm_name);
 
 	// extract keypair components into variables
 	size_t priv_len, pub_len, seed_len; // these will be populated by getters below
 	EVP_PKEY_get_octet_string_param(pkey, OSSL_PARAM_PRIV_KEY, priv, sizeof(priv),
-					&priv_len);
+					&priv_len); // OSS_PARAMs are flags, not vars
 	EVP_PKEY_get_octet_string_param(pkey, OSSL_PARAM_PUB_KEY, pub, sizeof(pub),
 					&pub_len);
 	
@@ -52,7 +49,19 @@ void generateKeyPair(char* algorithm_name, uint8_t* pub, uint8_t* priv) {
 		printf("unrecognized algorithm %s", algorithm_name);
 	}
 
-	// for memory cleanup, C.EVP_PKEY_free is invoked by Go compiler, not here
+	// memory cleanup by Go runtime, not here
+}
+
+// converts Go Pub/Priv key structures to EVP_PKEYs
+// EVP_PKEY* toPKEY() {
+// }
+
+// takes keypair
+void signMessage(EVP_PKEY *key, unsigned char *msg, size_t msg_len) {
+	size_t sig_len;
+	unsigned char *sig = NULL;
+	
+	// EVP_PKEY_CTX *sctx = EVP_PKEY_CTX_new_from
 }
 
 
