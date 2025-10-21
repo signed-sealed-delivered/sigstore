@@ -43,55 +43,32 @@ const (
 	seedSize = 32
 )
 
-/*
-CHECK WHETHER THESE INTERFACES NEED TO BE HERE
-They have counterparts in mldsa_circle.go
-*/
 
-// private key interface
+// returns public key corresponding to PQPrivateKey by
+// generating a private key, then 
+// func (priv *PQPrivateKey) Public() crypto.PublicKey {
+// }
 
-// public key interface
+// signs a message with existing private key
+// origin of key (CIRCL vs OSSL) is irrelevant
+func (priv *PQPrivateKey) SignOSSL(message []byte) ([]byte, error) {
 
-// getPublicKeySize65()
+	// Check sigs/keys are correct sizes
+	algorithm_name := priv.Algorithm
+	switch algorithm_name {
+	case AlgorithmMLDSA65:
+		priv_key = C.Cbytes(priv.KeyData)	
+	case AlgorithmMLDSA87:
+		priv_key = C.Cbytes(priv.KeyData)
 
-// getPublicKeySize87()
+	var sigSize C.size_t
+	// (const unsigned char*, const char*, unsigned char*, size_t)
+	C.signMessage(priv_key, algorithm_name, msg,len(msg), sigSize) 
 
-// getPrivateKeySize65()
+	sig := make([]byte, sigSize)
 
-// getPrivateKeySize87()
-
-// getPrivateKeyAndSize()
-
-// getPublicKeyAndSize()
-
-// Public() # returns public key that corresponds to this private key
-
-// 
-type OSSLPublicKey struct {
-	
+	return sig, nil
 }
-
-// 
-func unpackOSSLKey() {
-		
-}
-
-
-
-// Signs a message with the existing private key
-func (priv *PQPrivateKey) Sign(message []byte) ([]byte, error) {
-
-	// extract KeyData (private key) from PQPrivateKey struct
-	// Can't use mldsa_circl.go because it allocates new keys with CIRCL
-	// privKey, expectedSize, sigSize := getPrivateKeyAndSizes(priv.Algorithm)
-
-	// type cast Go PQPrivateKey into C-based EVP_PKEY
-	*key C.EVP_PKEY := PQPrivateKey.toEVP()
-
-	// call C.signMessage(EVP_PKEY *key, unsigned char *msg, size_t msg_len)
-	
-}
-
 
 func GenerateMLDSAKeyPair(algorithm string) (*PQPrivateKey, *PQPublicKey, error) {
 
@@ -113,6 +90,7 @@ func GenerateMLDSAKeyPair(algorithm string) (*PQPrivateKey, *PQPublicKey, error)
 		privC *C.uint_8 := C.malloc(C.sizeof(mldsa87PrivSize))
 		pub_len := C.size_t(mldsa87PubSize))
 		priv_len := C.size_t(mldsa87PrivSize))
+	}
 
 	// future cleanup
 	defer C.free(unsafe.Pointer(pubC))

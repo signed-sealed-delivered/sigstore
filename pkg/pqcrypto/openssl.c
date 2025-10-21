@@ -52,54 +52,54 @@ void generateKeyPair(char* algorithm_name, uint8_t* pub, uint8_t* priv) {
 	// memory cleanup by Go runtime, not here
 }
 
-// converts Go Pub/Priv key structures to EVP_PKEYs
-// EVP_PKEY* toPKEY() {
-// }
-
-// takes keypair
-void signMessage(EVP_PKEY *key, unsigned char *msg, size_t msg_len) {
-	size_t sig_len;
-	unsigned char *sig = NULL;
+// priv_key is PrivKeyData from PQPrivateKey as char* 
+void signMessage(const unsigned char *priv_key, const char *algorithm_name, unsigned char *msg, 
+		 size_t msg_len, size_t sigSize) {
 	
-	// EVP_PKEY_CTX *sctx = EVP_PKEY_CTX_new_from
-}
+	// params cannot be NULL 
+	const OSSL_PARAM params[] = {
+		OSSL_PARAM_octet_string("context-string", (unsigned char*)"A context string", 16),
+		OSSL_PARAM_END
+	};
+	size_t sig_len; // depends on size of ML-DSA, will be populated at signing step
+	unsigned char *sig = NULL; // will hold location of signing structure
 
-
-/*
-
-// this won't return void, just a placeholder
-// a = pointer to the algorithm name
-void generateKeyPair(char* a) {
-	
-	char algorithm[9] = *a; // get algorithm name
-	size_t priv_len, pub_len, seed_len; // populated later by get_octet_string_param funcs
-	uint8_t seed[32]; // sizeof ML-DSA seed
-
-	// check for valid algorithm name, allocate memory
-	if (algorithm == "ML-DSA-65") {
-		uint8_t pub[1952], priv[4032];
+	// check size and content of algorithm_name and assign priv_key_size based off this:
+	if (algorithm_name == "ML-DSA-65") {
+		sig_len = mldsa65PrivSize;
 	}
-	else if (algorithm == "ML-DSA-87") {
-		uint8_t pub[2592], priv[4896]
+	else if (algorithm_name == "ML-DSA-87") {
+		sig_len = mldsa87PrivSize;
 	}
 	else {
-		goto err; // return better error here
+		printf("unrecognized algorithm %s", algorithm_name);
 	}
 
-	//create key pair context for dynamically generating keys
-	EVP_PKEY_CTX *pctx = EVP_PKEY_CTX_new_from_name(NULL, algorithm, NULL);
-	if (pctx == NULL) {
-		goto err;
-	}
-	
-	// generate key then extract key pair components
-	pkey = EVP_PKEY_Q_keygen(NULL, NULL, algorithm);
-	EVP_PKEY_get_octet_string_param(pkey, OSSL_PKEY_PARAM_PRIV_KEY, priv, sizeof(priv), &priv_len);
-	EVP_PKEY_get_octet_string_param(pkey, OSS_PKEY_PARAM_PUB_KEY, pub, sizeof(pub), &pub_len);
+	// allocates PKEY context using default libctx and propquery
+	EVP_PKEY_CTX *ctx = EVP_PKEY_CTX_new_from_name(NULL, algorithm_name, NULL);
+ 
+	// populating EVP_PKEY structure with priv-only KeyData from PQPrivateKey
+	EVP_PKEY *pkey = EVP_PKEY_new();
+	EVP_PKEY_set_octet_string_param(pkey,
+					algorithm_name, // ML-DSA-65 or ML-DSA-87 
+					priv_key, // buffer containing key
+					priv_key_size); //size of private key
 
-	// clean up
-	EVP_PKEY_CTX_free(pctx)
-	
+	// initialize algorithm signing structure
+	EVP_SIGNATURE *sig_alg = EVP_SIGNATURE_fetch(NULL, algorithm_name, NULL);
+
+	// signing flow
+	EVP_PKEY_sign_message_init(ctx, sig_alg, params);
+
+	// PKEY_sign twice, first to calculate buffer size by passing NULL buffer
+	EVP_PKEY_sign(ctx, NULL, &sig_len, msg, lsg_len);
+	sig = OPENSSL_zalloc(sig_len);
+	EVP_PKEY_sign(ctx, sig, &sig_len, msg, msg_len); // actual signing operation
+	sigSize = sig_len;	
+
+	// memory management
+	EVP_SIGNATURE_free(sig_alg);
+	EVP_PKEY_CTX_free(ctx);
+	// sig is freed by Go runtime, so don't call OPENSSL_free(sig) here.
+
 }
-
-*/
