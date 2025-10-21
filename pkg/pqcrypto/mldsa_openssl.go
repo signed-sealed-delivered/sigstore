@@ -66,32 +66,88 @@ They have counterparts in mldsa_circle.go
 
 // Public() # returns public key that corresponds to this private key
 
+// 
+type OSSLPublicKey struct {
+	
+}
 
+// 
+func unpackOSSLKey() {
+		
+}
+
+
+
+// Signs a message with the existing private key
+func (priv *PQPrivateKey) Sign(message []byte) ([]byte, error) {
+
+	// extract KeyData (private key) from PQPrivateKey struct
+	// Can't use mldsa_circl.go because it allocates new keys with CIRCL
+	// privKey, expectedSize, sigSize := getPrivateKeyAndSizes(priv.Algorithm)
+
+	// type cast Go PQPrivateKey into C-based EVP_PKEY
+	*key C.EVP_PKEY := PQPrivateKey.toEVP()
+
+	// call C.signMessage(EVP_PKEY *key, unsigned char *msg, size_t msg_len)
+	
+}
 
 
 func GenerateMLDSAKeyPair(algorithm string) (*PQPrivateKey, *PQPublicKey, error) {
-	
-	var pub_len *C.char
-	var priv_len *C.char
 
-	// check for valid algo name, allocate C memory because
-	// OpenSSL funcs require C types
-	switch algorithm {
+	// convert Go string to char*
+	algorithm_name := C.Cstring(algorithm)
+	defer C.free(unsafe.Pointer(algorithm_name))
+
+	// check for valid OpenSSL key_type, then allocate C arrays,
+	// then set aside appropriately-C-typed size for later freeing
+	switch algorithm_name {
 	case AlgorithmMLDSA65: // "ML-DSA-65"
-		pub := C.size_t(make([]byte, mldsa65PubSize))
-		priv := C.size_t(make([]byte, mldsa65PrivSize))
+		pubC *C.uint_8 := C.malloc(C.sizeof(mldsa65PubSize))
+		privC *C.uint_8 := C.malloc(C.sizeof mldsa65PrivSize))
+		pub_len := C.size_t(mldsa65PubSize)
+		priv_len := C.size_t(mldsa65PrivSize)
 	
 	case AlgorithmMLDSA87: // "ML-DSA-87"
-		pub := C.size_t(make([]byte, mldsa87PubSize))
-		priv := C.size_t(make([]byte, mldsa87PrivSize))
+		pubC *C.uint_8 := C.malloc(C.sizeof(mldsa87PubSize))
+		privC *C.uint_8 := C.malloc(C.sizeof(mldsa87PrivSize))
+		pub_len := C.size_t(mldsa87PubSize))
+		priv_len := C.size_t(mldsa87PrivSize))
 
-	// requires (char*, uint8_t*, uint8_t*)
-	C.generateKeyPair(algorithm_name, pub, priv)
+	// future cleanup
+	defer C.free(unsafe.Pointer(pubC))
+	defer C.free(unsafe.Pointer(privC))
+	defer C.free(unsafe.Pointer(pub_len))
+	defer C.free(unsafe.Pointer(priv_len))
 
+	// function requires (char*, uint8_t*, uint8_t*)
+	C.generateKeyPair(algorithm_name, pubC, privC)
+	
 	// convert uint8_t arrays to Go byte arrays
+	// careful, modifying this Go slice would modify the C memory
+	// Go arrays will be cleaned up by Go at runtime
+	pubKey := unsafe.Slice(pubC, pub_len)
+	privKey := unsafe.Slice(privC, priv_len)
+	defer C.free(unsafe.Pointer(pubC))
+	defer C.free(unsafe.Pointer(privC))
 
-	// free C memory
-	C.EVP_PKEY_free
+	// marshalling
+	privKeyData, err := privKey.MarshalBinary()
+	if err != nil {
+		return nil, nil, fmt.Errorf(" failed to marshal private key: %w", err)
+	}
+	pubKeyData, err = pubKey.MarshalBinary()
+	if err != nil {
+		return nil, nil, fmt.Errorf("failed to marshal private key: %w", err)
+	}
+
+	return &PQPrivateKey{
+		Algorithm: algorithm,
+		KeyData:   pubGo,
+	}, &PQPublicKey{
+		Algorithm: algorithm,
+		KeyData:   privGo,
+	}, nil
 }
 
 
