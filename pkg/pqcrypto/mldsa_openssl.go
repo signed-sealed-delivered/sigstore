@@ -17,15 +17,15 @@
 
 package pqcrypto
 
-/*
-#cgo CFLAGS: -I.
-#cgo LDFLAGS: -L/usr/local/lib -lssl -lcrypto
-#include <stdlib.h> //for C.free
-#include <stdio.h>
-#include <openssl/evp.h>
-#include <openssl/bio.h>
-#include <openssl/err.h>
-*/
+
+// #cgo CFLAGS: -I${SRCDIR}
+// #cgo LDFLAGS: -L/usr/local/lib -lssl -lcrypto
+// #include <stdlib.h> //for C.free
+// #include <stdio.h>
+// #include <openssl/evp.h>
+// #include <openssl/bio.h>
+// #include <openssl/err.h>
+// #include <osslplugin.h>
 import "C"
 
 import (
@@ -43,12 +43,6 @@ const (
 	seedSize = 32
 )
 
-
-// returns public key corresponding to PQPrivateKey by
-// generating a private key, then 
-// func (priv *PQPrivateKey) Public() crypto.PublicKey {
-// }
-
 // signs a message with existing private key
 // origin of key (CIRCL vs OSSL) is irrelevant
 func (priv *PQPrivateKey) SignOSSL(message []byte) ([]byte, error) {
@@ -57,10 +51,10 @@ func (priv *PQPrivateKey) SignOSSL(message []byte) ([]byte, error) {
 	algorithm_name := priv.Algorithm
 	switch algorithm_name {
 	case AlgorithmMLDSA65:
-		priv_key = C.Cbytes(priv.KeyData)	
+		priv_key = C.CBytes(priv.KeyData)	
 	case AlgorithmMLDSA87:
-		priv_key = C.Cbytes(priv.KeyData)
-
+		priv_key = C.CBytes(priv.KeyData)
+	}
 	var sigSize C.size_t
 	// (const unsigned char*, const char*, unsigned char*, size_t)
 	C.signMessage(priv_key, algorithm_name, msg,len(msg), sigSize) 
@@ -73,23 +67,23 @@ func (priv *PQPrivateKey) SignOSSL(message []byte) ([]byte, error) {
 func GenerateMLDSAKeyPair(algorithm string) (*PQPrivateKey, *PQPublicKey, error) {
 
 	// convert Go string to char*
-	algorithm_name := C.Cstring(algorithm)
+	algorithm_name := C.CString(algorithm)
 	defer C.free(unsafe.Pointer(algorithm_name))
 
 	// check for valid OpenSSL key_type, then allocate C arrays,
 	// then set aside appropriately-C-typed size for later freeing
 	switch algorithm_name {
 	case AlgorithmMLDSA65: // "ML-DSA-65"
-		pubC *C.uint_8 := C.malloc(C.sizeof(mldsa65PubSize))
-		privC *C.uint_8 := C.malloc(C.sizeof mldsa65PrivSize))
+		pubC *C.uint8_t := C.malloc(mldsa65PubSize)
+		privC *C.uint8_t := C.malloc(mldsa65PrivSize)
 		pub_len := C.size_t(mldsa65PubSize)
 		priv_len := C.size_t(mldsa65PrivSize)
 	
 	case AlgorithmMLDSA87: // "ML-DSA-87"
-		pubC *C.uint_8 := C.malloc(C.sizeof(mldsa87PubSize))
-		privC *C.uint_8 := C.malloc(C.sizeof(mldsa87PrivSize))
-		pub_len := C.size_t(mldsa87PubSize))
-		priv_len := C.size_t(mldsa87PrivSize))
+		pubC *C.uint8_t := C.malloc(mldsa87PubSize)
+		privC *C.uint8_t := C.malloc(mldsa87PrivSize)
+		pub_len := C.size_t(mldsa87PubSize)
+		priv_len := C.size_t(mldsa87PrivSize)
 	}
 
 	// future cleanup
