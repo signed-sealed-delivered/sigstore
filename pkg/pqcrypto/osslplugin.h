@@ -1,5 +1,10 @@
-#ifndef OSSL-PLUGIN_
-#define OSSL-PLUGIN_
+#ifndef OSSLPLUGIN_
+#define OSSLPLUGIN_
+
+extern const int mldsa65PubSize;
+extern const int mldsa65PrivSize;
+extern const int mldsa87PubSize;
+extern const int mldsa87PrivSize;
 
 void internalGenerateKeyPair(char* algorithm_name, int pub_size, int priv_size, uint8_t* pub, uint8_t* priv);
 void generateKeyPair(char* algorithm_name, uint8_t* pub, uint8_t* priv);
