@@ -4,11 +4,10 @@
 #include <openssl/err.h>
 #include <osslplugin.h>
 //
-const int mldsa65PubSize = 1952
-const int mldsa65PrivSize = 4032
-const int mldsa87PubSize = 2592
-const int mldsa87PrivSize = 4896
-const int seedSize = 32
+const int mldsa65PubSize = 1952;
+const int mldsa65PrivSize = 4032;
+const int mldsa87PubSize = 2592;
+const int mldsa87PrivSize = 4896;
 
 void internalGenerateKeyPair(char* algorithm_name, int pub_size, int priv_size, 
 			    uint8_t* pub, uint8_t* priv) {
@@ -16,15 +15,19 @@ void internalGenerateKeyPair(char* algorithm_name, int pub_size, int priv_size,
 	// generate default context for global provider
 	// algorithm_name is "key_type"
 	EVP_PKEY_CTX * pctx = EVP_PKEY_CTX_new_from_name(NULL, algorithm_name, NULL);
+	//OSSL_PARAM OSSL_PARAMS* EVP_PKEY_CTX_gettable_params(pctx);
+	//OSSL_PKEY_PARAM_PRIV_KEY = 
+	//OSSL_PKEY_PARAM_PUB_KEY = 
 
 	// generate keypair the 'shorthand' way that does not require params
-	EVP_PKEY pkey = EVP_PKEY_Q_keygen(NULL, NULL, algorithm_name);
+	EVP_PKEY *pkey = NULL;
+	pkey = EVP_PKEY_Q_keygen(NULL, NULL, algorithm_name);
 
 	// extract keypair components into variables
 	size_t priv_len, pub_len, seed_len; // these will be populated by getters below
-	EVP_PKEY_get_octet_string_param(pkey, OSSL_PARAM_PRIV_KEY, priv, sizeof(priv),
+	EVP_PKEY_get_octet_string_param(pkey, "priv", priv, sizeof(priv),
 					&priv_len); // OSS_PARAMs are flags, not vars
-	EVP_PKEY_get_octet_string_param(pkey, OSSL_PARAM_PUB_KEY, pub, sizeof(pub),
+	EVP_PKEY_get_octet_string_param(pkey, "pub", pub, sizeof(pub),
 					&pub_len);
 	
 	// clean up context, but not keys
@@ -63,13 +66,14 @@ void signMessage(const unsigned char *priv_key, const char *algorithm_name, unsi
 	};
 	size_t sig_len; // depends on size of ML-DSA, will be populated at signing step
 	unsigned char *sig = NULL; // will hold location of signing structure
+	size_t priv_key_size;
 
 	// check size and content of algorithm_name and assign priv_key_size based off this:
 	if (algorithm_name == "ML-DSA-65") {
-		sig_len = mldsa65PrivSize;
+		priv_key_size = mldsa65PrivSize;
 	}
 	else if (algorithm_name == "ML-DSA-87") {
-		sig_len = mldsa87PrivSize;
+		priv_key_size = mldsa87PrivSize;
 	}
 	else {
 		printf("unrecognized algorithm %s", algorithm_name);
@@ -92,7 +96,7 @@ void signMessage(const unsigned char *priv_key, const char *algorithm_name, unsi
 	EVP_PKEY_sign_message_init(ctx, sig_alg, params);
 
 	// PKEY_sign twice, first to calculate buffer size by passing NULL buffer
-	EVP_PKEY_sign(ctx, NULL, &sig_len, msg, lsg_len);
+	EVP_PKEY_sign(ctx, NULL, &sig_len, msg, msg_len);
 	sig = OPENSSL_zalloc(sig_len);
 	EVP_PKEY_sign(ctx, sig, &sig_len, msg, msg_len); // actual signing operation
 	sigSize = sig_len;	
