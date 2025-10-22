@@ -2,7 +2,7 @@
 #include <openssl/evp.h>
 #include <openssl/bio.h>
 #include <openssl/err.h>
-
+#include <osslplugin.h>
 //
 const int mldsa65PubSize = 1952
 const int mldsa65PrivSize = 4032
