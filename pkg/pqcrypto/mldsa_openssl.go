@@ -55,9 +55,32 @@ func CUint8tStar(i int) *C.uint8_t {
 	return (*C.uint8_t)(ptr)
 }
 
+// These getters mirror those in mldsa_circl
+// Currently, they're set at fixed values, but after testing I will
+// update them to draw from OSSL API (there is no easy parameter to call)
+func getPublicKeySize65() int {
+	return mldsa65PubSize
+}
+func getPrivateKeySize65() int {
+	return mldsa65PrivSize
+}
+func getPublicKeySize87() int {
+	return mldsa87PubSize
+}
+func getPrivateKeySize87() int {
+	return mldsa87PrivSize
+}
+
+// Verifies a signature against a message with a public key
+func (pub *PQPublicKey) Verify(message []byte, signature []byte) bool {
+	algorithm_name := pub.Algorithm
+}
+
+
+
 // signs a message with existing private key
 // origin of key (CIRCL vs OSSL) is irrelevant
-func (priv *PQPrivateKey) SignOSSL(message []byte) ([]byte, error) {
+func (priv *PQPrivateKey) Sign(message []byte) ([]byte, error) {
 
 	var sigSize C.size_t
 
