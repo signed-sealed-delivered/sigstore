@@ -109,3 +109,16 @@ void signMessage(char *priv_key, char *algorithm_name, char *msg,
 	// sig is freed by Go runtime, so don't call OPENSSL_free(sig) here.
 
 }
+
+void verify(char *pub_key, char *algorithm_name, char *message, char *signature) {
+	
+	// assign `signature` to an EVP_SIGNATURE object
+
+	// initialize public key algorithm context used to implicitly fetch a EVP_SIGNATURE
+	EVP_PKEY_CTX *ctx = EVP_PKEY_CTX_new_from_name(NULL, algorithm_name, NULL);
+	int i = EVP_PKEY_verify_init(ctx);
+
+	// initialize public key algorithm contet for an unlimited size message
+	EVP_PKEY_verify_message_init();
+	
+}
