@@ -56,8 +56,10 @@ void generateKeyPair(char* algorithm_name, uint8_t* pub, uint8_t* priv) {
 }
 
 // priv_key is PrivKeyData from PQPrivateKey as char* 
-void signMessage(const unsigned char *priv_key, const char *algorithm_name, unsigned char *msg, 
+void signMessage(char *priv_key, char *algorithm_name, char *msg, 
 		 size_t msg_len, size_t sigSize) {
+
+	// might need to cast to const unsigned char here for priv_key, algorithm_name, and msg
 	
 	// params cannot be NULL 
 	const OSSL_PARAM params[] = {
