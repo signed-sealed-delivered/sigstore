@@ -73,7 +73,29 @@ func getPrivateKeySize87() int {
 
 // Verifies a signature against a message with a public key
 func (pub *PQPublicKey) Verify(message []byte, signature []byte) bool {
-	algorithm_name := pub.Algorithm
+	
+	// type conversions
+	algo_name := C.CString(pub.Algorithm)
+	pub_key := BytesToCCharStar(pub.KeyData)
+	msg := BytesToCCharStar(message)
+	msg_len := C.size_t(len(message))
+	sig := BytesToCCharStar(signature)
+	sig_len := C.size_t(len(signature))
+
+	// memory management
+	defer C.free(unsafe.Pointer(algo_name))
+	defer C.free(unsafe.Pointer(pub_key))
+	defer C.free(unsafe.Pointer(sig))
+	// free size_t objects here
+
+	// verification step, C runtime provides error message
+	res := C.verify(pub_key, algo_name, msg, msg_len, sig, sig_len)
+	switch res {
+	case 1:
+		return true
+	default:
+		return false
+	}
 }
 
 
