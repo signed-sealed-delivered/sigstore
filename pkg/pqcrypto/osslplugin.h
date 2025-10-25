@@ -9,5 +9,5 @@ extern const int mldsa87PrivSize;
 void internalGenerateKeyPair(char* algorithm_name, int pub_size, int priv_size, uint8_t* pub, uint8_t* priv);
 void generateKeyPair(char* algorithm_name, uint8_t* pub, uint8_t* priv);
 void signMessage(char *priv_key, char *algorithm_name, char *msg, size_t msg_len, size_t sigSize);
-void verify(char *pub_key, char *algorithm_name, char *signature);
+int verify(char *pub_key, char *algo_name, char *sig, size_t sig_len, char *msg, size_t msg_len);
 #endif

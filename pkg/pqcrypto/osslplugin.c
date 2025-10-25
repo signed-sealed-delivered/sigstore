@@ -110,15 +110,26 @@ void signMessage(char *priv_key, char *algorithm_name, char *msg,
 
 }
 
-void verify(char *pub_key, char *algorithm_name, char *message, char *signature) {
+int verify(char *pub_key, char *algo_name, char *msg, size_t msg_len, char *sig, size_t sig_len) {
 	
-	// assign `signature` to an EVP_SIGNATURE object
+	// initialize structures with default contexts and properties
+	EVP_PKEY_CTX *pctx = EVP_PKEY_CTX_new_from_name(NULL, algo_name, NULL);
+	EVP_SIGNATURE *algo = EVP_SIGNATURE_fetch(NULL, algo_name, NULL);
 
-	// initialize public key algorithm context used to implicitly fetch a EVP_SIGNATURE
-	EVP_PKEY_CTX *ctx = EVP_PKEY_CTX_new_from_name(NULL, algorithm_name, NULL);
-	int i = EVP_PKEY_verify_init(ctx);
-
-	// initialize public key algorithm contet for an unlimited size message
-	EVP_PKEY_verify_message_init();
-	
+	// error checking
+	if (pctx == NULL || algo == NULL) {
+		printf("Context memory allocation failed");
+	}
+	if (EVP_PKEY_verify_message_init(pctx, algo, NULL) <= 0) {
+		printf("Verification initialization failed");
+	}
+	// tbs=input, tbslen=size of input
+	int ret = EVP_PKEY_verify(pctx, sig, sig_len, msg, msg_len); 
+	if (ret == 0) {
+		printf("Verification failed");
+	}
+	if (ret < 0) {
+		printf("Other error occured during verification");
+	}
+	return ret;	
 }
