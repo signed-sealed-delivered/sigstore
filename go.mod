@@ -3,6 +3,7 @@ module github.com/sigstore/sigstore
 go 1.24.0
 
 require (
+	github.com/cloudflare/circl v1.6.1
 	github.com/coreos/go-oidc/v3 v3.16.0
 	github.com/go-jose/go-jose/v4 v4.1.3
 	github.com/go-rod/rod v0.116.2
@@ -21,7 +22,6 @@ require (
 )
 
 require (
-	github.com/cloudflare/circl v1.6.1 // indirect
 	github.com/davecgh/go-spew v1.1.1 // indirect
 	github.com/golang/snappy v0.0.4 // indirect
 	github.com/opencontainers/go-digest v1.0.0 // indirect
