@@ -57,17 +57,17 @@ void generateKeyPair(char* algorithm_name, uint8_t* pub, uint8_t* priv) {
 
 // priv_key is PrivKeyData from PQPrivateKey as char* 
 void signMessage(char *priv_key, char *algorithm_name, char *msg, 
-		 size_t msg_len, size_t sigSize) {
+		 size_t msg_len, char *sig, size_t sigSize) {
 
 	// might need to cast to const unsigned char here for priv_key, algorithm_name, and msg
 	
-	// params cannot be NULL 
-	const OSSL_PARAM params[] = {
-		OSSL_PARAM_octet_string("context-string", (unsigned char*)"A context string", 16),
-		OSSL_PARAM_END
-	};
+	// params cannot be NULL? 
+	//const OSSL_PARAM params[] = {
+	//	OSSL_PARAM_octet_string("context-string", (unsigned char*)"A context string", 16),
+	//	OSSL_PARAM_END
+	//};
 	size_t sig_len; // depends on size of ML-DSA, will be populated at signing step
-	unsigned char *sig = NULL; // will hold location of signing structure
+	//unsigned char *sig = NULL; // will hold location of signing structure
 	size_t priv_key_size;
 
 	// check size and content of algorithm_name and assign priv_key_size based off this:
@@ -95,7 +95,7 @@ void signMessage(char *priv_key, char *algorithm_name, char *msg,
 	EVP_SIGNATURE *sig_alg = EVP_SIGNATURE_fetch(NULL, algorithm_name, NULL);
 
 	// signing flow
-	EVP_PKEY_sign_message_init(ctx, sig_alg, params);
+	EVP_PKEY_sign_message_init(ctx, sig_alg, NULL); // NULL=params
 
 	// PKEY_sign twice, first to calculate buffer size by passing NULL buffer
 	EVP_PKEY_sign(ctx, NULL, &sig_len, msg, msg_len);
@@ -110,7 +110,7 @@ void signMessage(char *priv_key, char *algorithm_name, char *msg,
 
 }
 
-int verify(char *pub_key, char *algo_name, char *msg, size_t msg_len, char *sig, size_t sig_len) {
+int verify(char *pub_key, char *algo_name, char *msg, size_t msg_len, char *sig, size_t sig_len, char* err) {
 	
 	// initialize structures with default contexts and properties
 	EVP_PKEY_CTX *pctx = EVP_PKEY_CTX_new_from_name(NULL, algo_name, NULL);
@@ -118,18 +118,22 @@ int verify(char *pub_key, char *algo_name, char *msg, size_t msg_len, char *sig,
 
 	// error checking
 	if (pctx == NULL || algo == NULL) {
-		printf("Context memory allocation failed");
+		err = "Context memory allocation failed";
+		return 0;
 	}
 	if (EVP_PKEY_verify_message_init(pctx, algo, NULL) <= 0) {
-		printf("Verification initialization failed");
+		err = "Verification initialization failed";
+		return 0;
 	}
 	// tbs=input, tbslen=size of input
 	int ret = EVP_PKEY_verify(pctx, sig, sig_len, msg, msg_len); 
 	if (ret == 0) {
-		printf("Verification failed");
+		err = "Verification failed";
+		return ret;
 	}
 	if (ret < 0) {
-		printf("Other error occured during verification");
+		err = "Other error occured during verification";
+		return ret;
 	}
 	return ret;	
 }

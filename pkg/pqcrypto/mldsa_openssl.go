@@ -19,8 +19,8 @@ package pqcrypto
 
 
 // #cgo CFLAGS: -I${SRCDIR}
-// #cgo LDFLAGS: -L/usr/local/lib -lssl -lcrypto
-// #include <stdlib.h> //for C.free
+// #cgo LDFLAGS: -L/usr/local/openssl/lib64 -lssl -lcrypto
+// #include <stdlib.h>
 // #include <stdio.h>
 // #include <string.h>
 // #include <openssl/evp.h>
@@ -31,6 +31,7 @@ import "C"
 
 import (
 	"unsafe"
+	"fmt"
 )
 
 // easy checking of C array sizes so no funny business
@@ -38,7 +39,9 @@ const (
 	mldsa65PubSize = 1952
 	mldsa65PrivSize = 4032
 	mldsa87PubSize = 2592
-	mldsa87PrivSize = 4896 
+	mldsa87PrivSize = 4896
+	sigSize65 = 3309
+	sigSize87 = 4627 
 	seedSize = 32
 )
 
@@ -74,6 +77,9 @@ func getPrivateKeySize87() int {
 // Verifies a signature against a message with a public key
 func (pub *PQPublicKey) Verify(message []byte, signature []byte) bool {
 	
+	// check input:
+	fmt.Printf("sig: %v", []byte(signature))
+
 	// type conversions
 	algo_name := C.CString(pub.Algorithm)
 	pub_key := BytesToCCharStar(pub.KeyData)
@@ -81,6 +87,7 @@ func (pub *PQPublicKey) Verify(message []byte, signature []byte) bool {
 	msg_len := C.size_t(len(message))
 	sig := BytesToCCharStar(signature)
 	sig_len := C.size_t(len(signature))
+	var err *C.char
 
 	// memory management
 	defer C.free(unsafe.Pointer(algo_name))
@@ -89,11 +96,12 @@ func (pub *PQPublicKey) Verify(message []byte, signature []byte) bool {
 	// free size_t objects here
 
 	// verification step, C runtime provides error message
-	res := C.verify(pub_key, algo_name, msg, msg_len, sig, sig_len)
+	res := C.verify(pub_key, algo_name, msg, msg_len, sig, sig_len, err)
 	switch res {
 	case 1:
 		return true
 	default:
+		fmt.Println(C.GoString(err))
 		return false
 	}
 }
@@ -103,7 +111,8 @@ func (pub *PQPublicKey) Verify(message []byte, signature []byte) bool {
 // signs a message with existing private key
 // origin of key (CIRCL vs OSSL) is irrelevant
 func (priv *PQPrivateKey) Sign(message []byte) ([]byte, error) {
-
+	
+	var sig *(C.char)
 	var sigSize C.size_t
 
 	// casting to correct types for OSSL API
@@ -119,17 +128,16 @@ func (priv *PQPrivateKey) Sign(message []byte) ([]byte, error) {
 	switch algorithm_name {
 	case C.CString(AlgorithmMLDSA65):
 		// C types: (char*, char*, char*, size_t, size_T)
-		C.signMessage(priv_key, algorithm_name, msg, msg_len, sigSize)
+		sig = BytesToCCharStar(make([]byte, sigSize65))
+		sigSize = C.size_t(sigSize65) 
 	case C.CString(AlgorithmMLDSA87):
-		C.signMessage(priv_key, algorithm_name, msg, msg_len, sigSize)
+		sig = BytesToCCharStar(make([]byte, sigSize87))
+		sigSize = C.size_t(sigSize87)
 	}
-	//var sigSize C.size_t
-	// (const unsigned char*, const char*, unsigned char*, size_t)
-	//C.signMessage(priv_key, algorithm_name, message,len(message), sigSize) 
 
-	sig := make([]byte, sigSize)
+	C.signMessage(priv_key, algorithm_name, msg, msg_len, sig, sigSize)
 
-	return sig, nil
+	return C.GoBytes(unsafe.Pointer(sig), C.int(sigSize)), nil
 }
 
 func GenerateMLDSAKeyPair(algorithm string) (*PQPrivateKey, *PQPublicKey, error) {
