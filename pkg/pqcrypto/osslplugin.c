@@ -1,4 +1,5 @@
 #include <stdio.h>
+#include <string.h>
 #include <openssl/evp.h>
 #include <openssl/bio.h>
 #include <openssl/err.h>
@@ -9,29 +10,32 @@ const int mldsa65PrivSize = 4032;
 const int mldsa87PubSize = 2592;
 const int mldsa87PrivSize = 4896;
 
-void internalGenerateKeyPair(char* algorithm_name, int pub_size, int priv_size, 
+void internalGenerateKeyPair(char* algorithm_name, int pub_size, int priv_size,
 			    uint8_t* pub, uint8_t* priv) {
 
 	// generate default context for global provider
 	// algorithm_name is "key_type"
 	EVP_PKEY_CTX * pctx = EVP_PKEY_CTX_new_from_name(NULL, algorithm_name, NULL);
-	//OSSL_PARAM OSSL_PARAMS* EVP_PKEY_CTX_gettable_params(pctx);
-	//OSSL_PKEY_PARAM_PRIV_KEY = 
-	//OSSL_PKEY_PARAM_PUB_KEY = 
+	if (pctx == NULL) {
+		return;
+	}
 
 	// generate keypair the 'shorthand' way that does not require params
 	EVP_PKEY *pkey = NULL;
 	pkey = EVP_PKEY_Q_keygen(NULL, NULL, algorithm_name);
+	if (pkey == NULL) {
+		EVP_PKEY_CTX_free(pctx);
+		return;
+	}
 
 	// extract keypair components into variables
-	size_t priv_len, pub_len, seed_len; // these will be populated by getters below
-	EVP_PKEY_get_octet_string_param(pkey, "priv", priv, sizeof(priv),
-					&priv_len); // OSS_PARAMs are flags, not vars
-	EVP_PKEY_get_octet_string_param(pkey, "pub", pub, sizeof(pub),
-					&pub_len);
-	
-	// clean up context, but not keys
+	size_t priv_len = 0, pub_len = 0; // these will be populated by getters below
+	EVP_PKEY_get_octet_string_param(pkey, "priv", priv, priv_size, &priv_len);
+	EVP_PKEY_get_octet_string_param(pkey, "pub", pub, pub_size, &pub_len);
+
+	// clean up context and pkey
 	EVP_PKEY_CTX_free(pctx);
+	EVP_PKEY_free(pkey);
 
 }
 
@@ -39,104 +43,125 @@ void internalGenerateKeyPair(char* algorithm_name, int pub_size, int priv_size,
 void generateKeyPair(char* algorithm_name, uint8_t* pub, uint8_t* priv) {
 
 	// Figure out whether ML-DSA-65 or ML-DSA-87
-	if (algorithm_name == "ML-DSA-65") {
+	if (strcmp(algorithm_name, "ML-DSA-65") == 0) {
 		internalGenerateKeyPair(algorithm_name, mldsa65PubSize, mldsa65PrivSize,
-					pub, priv); 
+					pub, priv);
 	}
-	else if (algorithm_name == "ML-DSA-87") {
+	else if (strcmp(algorithm_name, "ML-DSA-87") == 0) {
 		internalGenerateKeyPair(algorithm_name, mldsa87PubSize, mldsa87PrivSize,
 					pub, priv);
 	}
 	else {
 		//error
-		printf("unrecognized algorithm %s", algorithm_name);
+		printf("unrecognized algorithm %s\n", algorithm_name);
 	}
 
 	// memory cleanup by Go runtime, not here
 }
 
-// priv_key is PrivKeyData from PQPrivateKey as char* 
-int signMessage(char *priv_key, char *algorithm_name, char *msg, 
-		 size_t msg_len, char *sig, size_t sigSize) {
+// priv_key is PrivKeyData from PQPrivateKey as char*
+int signMessage(char *priv_key, char *algorithm_name, char *msg,
+		 size_t msg_len, char *sig, size_t sigSize, size_t *actual_sig_len) {
 
-	// might need to cast to const unsigned char here for priv_key, algorithm_name, and msg
-	
-	// params cannot be NULL? 
-	//const OSSL_PARAM params[] = {
-	//	OSSL_PARAM_octet_string("context-string", (unsigned char*)"A context string", 16),
-	//	OSSL_PARAM_END
-	//};
-	size_t sig_len; // depends on size of ML-DSA, will be populated at signing step
-	//unsigned char *sig = NULL; // will hold location of signing structure
 	size_t priv_key_size;
 
 	// check size and content of algorithm_name and assign priv_key_size based off this:
-	if (algorithm_name == "ML-DSA-65") {
+	if (strcmp(algorithm_name, "ML-DSA-65") == 0) {
 		priv_key_size = mldsa65PrivSize;
 	}
-	else if (algorithm_name == "ML-DSA-87") {
+	else if (strcmp(algorithm_name, "ML-DSA-87") == 0) {
 		priv_key_size = mldsa87PrivSize;
 	}
 	else {
-		printf("unrecognized algorithm %s", algorithm_name);
+		printf("unrecognized algorithm %s\n", algorithm_name);
+		return -1;
 	}
 
-	// allocates PKEY context using default libctx and propquery
-	EVP_PKEY_CTX *ctx = EVP_PKEY_CTX_new_from_name(NULL, algorithm_name, NULL);
- 
-	// populating EVP_PKEY structure with priv-only KeyData from PQPrivateKey
-	EVP_PKEY *pkey = EVP_PKEY_new();
-	EVP_PKEY_set_octet_string_param(pkey,
-					algorithm_name, // ML-DSA-65 or ML-DSA-87 
-					priv_key, // buffer containing key
-					priv_key_size); //size of private key
+	// Create the private key from the incoming raw bytes
+	EVP_PKEY *pkey = EVP_PKEY_new_raw_private_key_ex(NULL, algorithm_name, NULL,
+	                                                   (unsigned char*)priv_key, priv_key_size);
+	if (pkey == NULL) {
+		return -1;
+	}
 
-	// initialize algorithm signing structure
-	EVP_SIGNATURE *sig_alg = EVP_SIGNATURE_fetch(NULL, algorithm_name, NULL);
+	EVP_PKEY_CTX *ctx = EVP_PKEY_CTX_new(pkey, NULL);
+	if (ctx == NULL) {
+		EVP_PKEY_free(pkey);
+		return -1;
+	}
 
-	// signing flow
-	EVP_PKEY_sign_message_init(ctx, sig_alg, NULL); // NULL=params
+	if (EVP_PKEY_sign_message_init(ctx, NULL, NULL) <= 0) {
+		EVP_PKEY_CTX_free(ctx);
+		EVP_PKEY_free(pkey);
+		return -1;
+	}
 
-	// PKEY_sign twice, first to calculate buffer size by passing NULL buffer
-	EVP_PKEY_sign(ctx, NULL, &sig_len, msg, msg_len);
-	sig = OPENSSL_zalloc(sig_len);
-	int i = EVP_PKEY_sign(ctx, sig, &sig_len, msg, msg_len); // actual signing operation
-	sigSize = sig_len;	
+	size_t sig_len = sigSize;
+	int ret = EVP_PKEY_sign(ctx, (unsigned char*)sig, &sig_len, (unsigned char*)msg, msg_len);
+
+	// Return the actual signature length to the caller.
+	// This should be constant, however the sign method above will overwrite it so play safe.
+	if (ret > 0 && actual_sig_len != NULL) {
+		*actual_sig_len = sig_len;
+	}
 
 	// memory management
-	EVP_SIGNATURE_free(sig_alg);
 	EVP_PKEY_CTX_free(ctx);
-	// sig is freed by Go runtime, so don't call OPENSSL_free(sig) here.
-	return i;
+	EVP_PKEY_free(pkey);
+
+	return ret;
 
 }
 
-int verify(char *pub_key, size_t keylen, char *algo_name, char *msg, size_t msg_len, char *sig, size_t sig_len, char* err) {
-	
-	// initialize structures with default contexts and properties
-	EVP_PKEY *pkey = EVP_PKEY_new_raw_private_key_ex(NULL, algo_name, NULL, pub_key, keylen);
-	EVP_PKEY_CTX *pctx = EVP_PKEY_CTX_new(pkey, NULL);
-	EVP_SIGNATURE *algo = EVP_SIGNATURE_fetch(NULL, algo_name, NULL);
+// extractPublicKey extracts the public key from a private key
+// Returns 1 on success, 0 on failure
+int extractPublicKey(char *priv_key, size_t priv_key_len, char *algo_name,
+                     uint8_t *pub_key, size_t pub_key_size) {
 
-	err = "No error allocated                      ";
-	// error checking
-	if (pctx == NULL || algo == NULL) {
-		err = "Context memory allocation failed        ";
+	// Create the private key from the incoming raw bytes
+	EVP_PKEY *pkey = EVP_PKEY_new_raw_private_key_ex(NULL, algo_name, NULL,
+	                                                   (unsigned char*)priv_key, priv_key_len);
+	if (pkey == NULL) {
 		return 0;
 	}
-	if (EVP_PKEY_verify_message_init(pctx, algo, NULL) <= 0) {
-		err = "Verification initialization failed      ";
+
+	// Extract the public key component
+	size_t actual_pub_len = 0;
+	if (EVP_PKEY_get_octet_string_param(pkey, "pub", pub_key, pub_key_size, &actual_pub_len) <= 0) {
+		EVP_PKEY_free(pkey);
 		return 0;
 	}
-	// tbs=input, tbslen=size of input
-	int ret = EVP_PKEY_verify(pctx, sig, sig_len, msg, msg_len); 
-	if (ret == 0) {
-		err = "Verification failed                     ";
-		return ret;
+
+	EVP_PKEY_free(pkey);
+	return 1;
+}
+
+int verify(char *pub_key, size_t keylen, char *algo_name, char *msg, size_t msg_len, char *sig, size_t sig_len, char* err) {
+
+	// Create the public key from the incoming raw bytes
+	EVP_PKEY *pkey = EVP_PKEY_new_raw_public_key_ex(NULL, algo_name, NULL,
+	                                                  (unsigned char*)pub_key, keylen);
+	if (pkey == NULL) {
+		return 0;
 	}
-	if (ret < 0) {
-		err = "Other error occured during verification ";
-		return ret;
+
+	EVP_PKEY_CTX *ctx = EVP_PKEY_CTX_new(pkey, NULL);
+	if (ctx == NULL) {
+		EVP_PKEY_free(pkey);
+		return 0;
 	}
-	return ret;	
+
+	if (EVP_PKEY_verify_message_init(ctx, NULL, NULL) <= 0) {
+		EVP_PKEY_CTX_free(ctx);
+		EVP_PKEY_free(pkey);
+		return 0;
+	}
+
+	int ret = EVP_PKEY_verify(ctx, (unsigned char*)sig, sig_len, (unsigned char*)msg, msg_len);
+
+	// memory management
+	EVP_PKEY_CTX_free(ctx);
+	EVP_PKEY_free(pkey);
+
+	return ret;
 }
