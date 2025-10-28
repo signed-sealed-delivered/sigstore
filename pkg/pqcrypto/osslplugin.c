@@ -56,7 +56,7 @@ void generateKeyPair(char* algorithm_name, uint8_t* pub, uint8_t* priv) {
 }
 
 // priv_key is PrivKeyData from PQPrivateKey as char* 
-void signMessage(char *priv_key, char *algorithm_name, char *msg, 
+int signMessage(char *priv_key, char *algorithm_name, char *msg, 
 		 size_t msg_len, char *sig, size_t sigSize) {
 
 	// might need to cast to const unsigned char here for priv_key, algorithm_name, and msg
@@ -100,39 +100,42 @@ void signMessage(char *priv_key, char *algorithm_name, char *msg,
 	// PKEY_sign twice, first to calculate buffer size by passing NULL buffer
 	EVP_PKEY_sign(ctx, NULL, &sig_len, msg, msg_len);
 	sig = OPENSSL_zalloc(sig_len);
-	EVP_PKEY_sign(ctx, sig, &sig_len, msg, msg_len); // actual signing operation
+	int i = EVP_PKEY_sign(ctx, sig, &sig_len, msg, msg_len); // actual signing operation
 	sigSize = sig_len;	
 
 	// memory management
 	EVP_SIGNATURE_free(sig_alg);
 	EVP_PKEY_CTX_free(ctx);
 	// sig is freed by Go runtime, so don't call OPENSSL_free(sig) here.
+	return i;
 
 }
 
-int verify(char *pub_key, char *algo_name, char *msg, size_t msg_len, char *sig, size_t sig_len, char* err) {
+int verify(char *pub_key, size_t keylen, char *algo_name, char *msg, size_t msg_len, char *sig, size_t sig_len, char* err) {
 	
 	// initialize structures with default contexts and properties
-	EVP_PKEY_CTX *pctx = EVP_PKEY_CTX_new_from_name(NULL, algo_name, NULL);
+	EVP_PKEY *pkey = EVP_PKEY_new_raw_private_key_ex(NULL, algo_name, NULL, pub_key, keylen);
+	EVP_PKEY_CTX *pctx = EVP_PKEY_CTX_new(pkey, NULL);
 	EVP_SIGNATURE *algo = EVP_SIGNATURE_fetch(NULL, algo_name, NULL);
 
+	err = "No error allocated                      ";
 	// error checking
 	if (pctx == NULL || algo == NULL) {
-		err = "Context memory allocation failed";
+		err = "Context memory allocation failed        ";
 		return 0;
 	}
 	if (EVP_PKEY_verify_message_init(pctx, algo, NULL) <= 0) {
-		err = "Verification initialization failed";
+		err = "Verification initialization failed      ";
 		return 0;
 	}
 	// tbs=input, tbslen=size of input
 	int ret = EVP_PKEY_verify(pctx, sig, sig_len, msg, msg_len); 
 	if (ret == 0) {
-		err = "Verification failed";
+		err = "Verification failed                     ";
 		return ret;
 	}
 	if (ret < 0) {
-		err = "Other error occured during verification";
+		err = "Other error occured during verification ";
 		return ret;
 	}
 	return ret;	
