@@ -17,9 +17,8 @@
 
 package pqcrypto
 
-
 // #cgo CFLAGS: -I${SRCDIR}
-// #cgo LDFLAGS: -L/usr/local/openssl/lib64 -lssl -lcrypto
+// #cgo LDFLAGS: -lssl -lcrypto
 // #include <stdlib.h>
 // #include <stdio.h>
 // #include <string.h>
@@ -30,19 +29,20 @@ package pqcrypto
 import "C"
 
 import (
-	"unsafe"
+	"crypto"
 	"fmt"
+	"unsafe"
 )
 
 // easy checking of C array sizes so no funny business
 const (
-	mldsa65PubSize = 1952
+	mldsa65PubSize  = 1952
 	mldsa65PrivSize = 4032
-	mldsa87PubSize = 2592
+	mldsa87PubSize  = 2592
 	mldsa87PrivSize = 4896
-	sigSize65 = 3309
-	sigSize87 = 4627 
-	seedSize = 32
+	sigSize65       = 3309
+	sigSize87       = 4627
+	seedSize        = 32
 )
 
 // helper function to cast Go byte KeyData into char*, required by OSSL API
@@ -74,110 +74,134 @@ func getPrivateKeySize87() int {
 	return mldsa87PrivSize
 }
 
+func getPublicAndPrivateKeySizes(algorithm string) (int, int) {
+	switch algorithm {
+	case AlgorithmMLDSA65:
+		return getPublicKeySize65(), getPrivateKeySize65()
+	case AlgorithmMLDSA87:
+		return getPublicKeySize87(), getPrivateKeySize87()
+	default: // Shouldn't happen, since algorithm is checked before creating the key struct
+		return -1, -1
+	}
+}
+
+// Public returns the public key corresponding to this private key
+func (priv *PQPrivateKey) Public() crypto.PublicKey {
+	pub_size, expected_priv_size := getPublicAndPrivateKeySizes(priv.Algorithm)
+
+	if len(priv.KeyData) != expected_priv_size {
+		return nil
+	}
+
+	pub_key := CUint8tStar(pub_size)
+	defer C.free(unsafe.Pointer(pub_key))
+
+	priv_key := BytesToCCharStar(priv.KeyData)
+	defer C.free(unsafe.Pointer(priv_key))
+
+	algo_name := C.CString(priv.Algorithm)
+	defer C.free(unsafe.Pointer(algo_name))
+
+	result := C.extractPublicKey(priv_key, C.size_t(len(priv.KeyData)), algo_name, pub_key, C.size_t(pub_size))
+
+	if result != 1 {
+		return nil
+	}
+
+	pubSlice := C.GoBytes(unsafe.Pointer(pub_key), C.int(pub_size))
+
+	return &PQPublicKey{
+		Algorithm: priv.Algorithm,
+		KeyData:   pubSlice,
+	}
+}
+
 // Verifies a signature against a message with a public key
 func (pub *PQPublicKey) Verify(message []byte, signature []byte) bool {
 
 	// type conversions
 	algo_name := C.CString(pub.Algorithm)
-	pub_key := BytesToCCharStar(pub.KeyData)
-	keylen := C.size_t(len(pub.KeyData))
-	msg := BytesToCCharStar(message)
-	msg_len := C.size_t(len(message))
-	sig := BytesToCCharStar(signature)
-	sig_len := C.size_t(len(signature))
-	err := (*C.char)(C.malloc(C.size_t(40)))
-
-	// memory management
 	defer C.free(unsafe.Pointer(algo_name))
+
+	pub_key := BytesToCCharStar(pub.KeyData)
 	defer C.free(unsafe.Pointer(pub_key))
+
+	msg := BytesToCCharStar(message)
+	defer C.free(unsafe.Pointer(msg))
+
+	sig := BytesToCCharStar(signature)
 	defer C.free(unsafe.Pointer(sig))
-	// free size_t objects here
-	
-	// verification step, C runtime provides error message
-	// (char *pub_key, size_t keylen, char *algo_name, char *msg, size_t msg_len, char *sig, size_t sig_len, char* err)
-	res := C.verify(pub_key, keylen, algo_name, msg, msg_len, sig, sig_len, err)
-	fmt.Println(C.GoString(err))
-	switch res {
-	case 1:
-		return true
-	case 0:
-		fmt.Println("Execution complete: verified as FALSE")
-		return false
-	default:
-		fmt.Println(C.GoString(err))
-		return false
-	}
+
+	err := (*C.char)(C.malloc(C.size_t(40)))
+	defer C.free(unsafe.Pointer(err))
+
+	res := C.verify(pub_key, C.size_t(len(pub.KeyData)), algo_name, msg, C.size_t(len(message)), sig, C.size_t(len(signature)), err)
+
+	return res == 1
 }
-
-
 
 // signs a message with existing private key
 // origin of key (CIRCL vs OSSL) is irrelevant
 func (priv *PQPrivateKey) Sign(message []byte) ([]byte, error) {
-	
-	var sig *(C.char)
-	var sigSize C.size_t
+
+	var sigSize int
+
+	switch priv.Algorithm {
+	case AlgorithmMLDSA65:
+		sigSize = sigSize65
+	case AlgorithmMLDSA87:
+		sigSize = sigSize87
+	default:
+		return nil, fmt.Errorf("unsupported ML-DSA algorithm: %s", priv.Algorithm)
+	}
+
+	sig := BytesToCCharStar(make([]byte, sigSize))
+	defer C.free(unsafe.Pointer(sig))
 
 	// casting to correct types for OSSL API
 	priv_key := BytesToCCharStar(priv.KeyData)
-	msg := BytesToCCharStar(message)
-	algorithm_name := C.CString(priv.Algorithm)
-	msg_len := C.size_t(len(message)) // free this later
-
-	defer C.free(unsafe.Pointer(algorithm_name))
 	defer C.free(unsafe.Pointer(priv_key))
+
+	msg := BytesToCCharStar(message)
 	defer C.free(unsafe.Pointer(msg))
 
-	switch algorithm_name {
-	case C.CString(AlgorithmMLDSA65):
-		// C types: (char*, char*, char*, size_t, size_T)
-		sig = BytesToCCharStar(make([]byte, sigSize65))
-		sigSize = C.size_t(sigSize65) 
-	case C.CString(AlgorithmMLDSA87):
-		sig = BytesToCCharStar(make([]byte, sigSize87))
-		sigSize = C.size_t(sigSize87)
+	algorithm_name := C.CString(priv.Algorithm)
+	defer C.free(unsafe.Pointer(algorithm_name))
+
+	var actual_sig_len C.size_t
+	result := C.signMessage(priv_key, algorithm_name, msg, C.size_t(len(message)), sig, C.size_t(sigSize), &actual_sig_len)
+
+	if result <= 0 {
+		return nil, fmt.Errorf("failed to sign message with %s", priv.Algorithm)
 	}
 
-	i := C.signMessage(priv_key, algorithm_name, msg, msg_len, sig, sigSize)
-	fmt.Println(i)
-	
-	return C.GoBytes(unsafe.Pointer(sig), C.int(sigSize)), nil
+	return C.GoBytes(unsafe.Pointer(sig), C.int(actual_sig_len)), nil
 }
 
 func GenerateMLDSAKeyPair(algorithm string) (*PQPrivateKey, *PQPublicKey, error) {
 
 	// casting to correct types for OSSL API
 	algorithm_name := C.CString(algorithm)
-	var pub_size int
-	var priv_size int	
-
 	defer C.free(unsafe.Pointer(algorithm_name))
+
+	pub_size, priv_size := getPublicAndPrivateKeySizes(algorithm)
 
 	// check for valid OpenSSL key_type, then allocate C arrays,
 	// then set aside appropriately-C-typed size for later freeing
-	switch algorithm_name {
-	case C.CString(AlgorithmMLDSA65):
-		pub_size = mldsa65PubSize
-		priv_size = mldsa65PrivSize
-	
-	case C.CString(AlgorithmMLDSA87):
-		pub_size = mldsa87PubSize
-		priv_size = mldsa87PrivSize
-	}
 
 	pub := CUint8tStar(pub_size)
+	defer C.free(unsafe.Pointer(pub))
 	priv := CUint8tStar(priv_size)
+	defer C.free(unsafe.Pointer(priv))
 
 	// function requires (char*, uint8_t*, uint8_t*)
 	C.generateKeyPair(algorithm_name, pub, priv)
-	
+
 	// convert uint8_t arrays to Go byte arrays
 	// careful, modifying this Go slice would modify the C memory
 	// Go arrays will be cleaned up by Go at runtime
 	pubSlice := C.GoBytes(unsafe.Pointer(pub), C.int(pub_size))
 	privSlice := C.GoBytes(unsafe.Pointer(priv), C.int(priv_size))
-	defer C.free(unsafe.Pointer(pub))
-	defer C.free(unsafe.Pointer(priv))
 
 	// create draft PQKeys for marshalling
 	pubKey := &PQPublicKey{
