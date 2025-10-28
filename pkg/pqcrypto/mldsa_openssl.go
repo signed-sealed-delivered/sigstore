@@ -76,30 +76,33 @@ func getPrivateKeySize87() int {
 
 // Verifies a signature against a message with a public key
 func (pub *PQPublicKey) Verify(message []byte, signature []byte) bool {
-	
-	// check input:
-	fmt.Printf("sig: %v", []byte(signature))
 
 	// type conversions
 	algo_name := C.CString(pub.Algorithm)
 	pub_key := BytesToCCharStar(pub.KeyData)
+	keylen := C.size_t(len(pub.KeyData))
 	msg := BytesToCCharStar(message)
 	msg_len := C.size_t(len(message))
 	sig := BytesToCCharStar(signature)
 	sig_len := C.size_t(len(signature))
-	var err *C.char
+	err := (*C.char)(C.malloc(C.size_t(40)))
 
 	// memory management
 	defer C.free(unsafe.Pointer(algo_name))
 	defer C.free(unsafe.Pointer(pub_key))
 	defer C.free(unsafe.Pointer(sig))
 	// free size_t objects here
-
+	
 	// verification step, C runtime provides error message
-	res := C.verify(pub_key, algo_name, msg, msg_len, sig, sig_len, err)
+	// (char *pub_key, size_t keylen, char *algo_name, char *msg, size_t msg_len, char *sig, size_t sig_len, char* err)
+	res := C.verify(pub_key, keylen, algo_name, msg, msg_len, sig, sig_len, err)
+	fmt.Println(C.GoString(err))
 	switch res {
 	case 1:
 		return true
+	case 0:
+		fmt.Println("Execution complete: verified as FALSE")
+		return false
 	default:
 		fmt.Println(C.GoString(err))
 		return false
@@ -135,8 +138,9 @@ func (priv *PQPrivateKey) Sign(message []byte) ([]byte, error) {
 		sigSize = C.size_t(sigSize87)
 	}
 
-	C.signMessage(priv_key, algorithm_name, msg, msg_len, sig, sigSize)
-
+	i := C.signMessage(priv_key, algorithm_name, msg, msg_len, sig, sigSize)
+	fmt.Println(i)
+	
 	return C.GoBytes(unsafe.Pointer(sig), C.int(sigSize)), nil
 }
 
