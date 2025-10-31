@@ -1,3 +1,4 @@
+//go:build pq_openssl
 #ifndef OSSLPLUGIN_
 #define OSSLPLUGIN_
 
