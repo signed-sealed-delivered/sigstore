@@ -1,3 +1,4 @@
+//go:build pq_openssl
 #include <stdio.h>
 #include <string.h>
 #include <openssl/evp.h>
