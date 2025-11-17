@@ -17,10 +17,6 @@ package signature
 
 import (
 	"crypto"
-	"crypto/ecdsa"
-	"crypto/ed25519"
-	"crypto/rsa"
-	"errors"
 	"os"
 	"path/filepath"
 
@@ -46,30 +42,7 @@ func LoadSignerVerifier(privateKey crypto.PrivateKey, hashFunc crypto.Hash) (Sig
 // LoadSignerVerifierWithOpts returns a signature.SignerVerifier based on the
 // algorithm of the private key provided and the user's choice.
 func LoadSignerVerifierWithOpts(privateKey crypto.PrivateKey, opts ...LoadOption) (SignerVerifier, error) {
-	var rsaPSSOptions *rsa.PSSOptions
-	var useED25519ph bool
-	hashFunc := crypto.SHA256
-	for _, o := range opts {
-		o.ApplyED25519ph(&useED25519ph)
-		o.ApplyHash(&hashFunc)
-		o.ApplyRSAPSS(&rsaPSSOptions)
-	}
-
-	switch pk := privateKey.(type) {
-	case *rsa.PrivateKey:
-		if rsaPSSOptions != nil {
-			return LoadRSAPSSSignerVerifier(pk, hashFunc, rsaPSSOptions)
-		}
-		return LoadRSAPKCS1v15SignerVerifier(pk, hashFunc)
-	case *ecdsa.PrivateKey:
-		return LoadECDSASignerVerifier(pk, hashFunc)
-	case ed25519.PrivateKey:
-		if useED25519ph {
-			return LoadED25519phSignerVerifier(pk)
-		}
-		return LoadED25519SignerVerifier(pk)
-	}
-	return nil, errors.New("unsupported public key type")
+	return signatureLoader.LoadSignerVerifierWithOpts(privateKey, opts...)
 }
 
 // LoadSignerVerifierFromPEMFile returns a signature.SignerVerifier based on the algorithm of the private key
@@ -108,15 +81,7 @@ func LoadSignerVerifierFromPEMFileWithOpts(path string, pf cryptoutils.PassFunc,
 // the private key. Each private key has a corresponding PublicKeyDetails
 // associated in the Sigstore ecosystem, see Algorithm Registry for more details.
 func LoadDefaultSignerVerifier(privateKey crypto.PrivateKey, opts ...LoadOption) (SignerVerifier, error) {
-	signer, ok := privateKey.(crypto.Signer)
-	if !ok {
-		return nil, errors.New("private key does not implement signature.Signer")
-	}
-	algorithmDetails, err := GetDefaultAlgorithmDetails(signer.Public(), opts...)
-	if err != nil {
-		return nil, err
-	}
-	return LoadSignerVerifierFromAlgorithmDetails(privateKey, algorithmDetails, opts...)
+	return signatureLoader.LoadDefaultSignerVerifier(privateKey, opts...)
 }
 
 // LoadSignerVerifierFromAlgorithmDetails returns a signature.SignerVerifier based on
