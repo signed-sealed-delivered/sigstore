@@ -35,32 +35,12 @@ type publicKeyIntf interface {
 	UnmarshalBinary([]byte) error
 }
 
-// getPublicKeySize65 returns the public key size for ML-DSA-65
-func getPublicKeySize65() int {
-	return mldsa65.PublicKeySize
-}
-
-// getPublicKeySize87 returns the public key size for ML-DSA-87
-func getPublicKeySize87() int {
-	return mldsa87.PublicKeySize
-}
-
-// getPrivateKeySize65 returns the private key size for ML-DSA-65
-func getPrivateKeySize65() int {
-	return mldsa65.PrivateKeySize
-}
-
-// getPrivateKeySize87 returns the private key size for ML-DSA-87
-func getPrivateKeySize87() int {
-	return mldsa87.PrivateKeySize
-}
-
 func getPrivateKeyAndSizes(algorithm string) (privateKeyIntf, int, int) {
 	switch algorithm {
-	case AlgorithmMLDSA65:
-		return new(mldsa65.PrivateKey), getPrivateKeySize65(), mldsa65.SignatureSize
-	case AlgorithmMLDSA87:
-		return new(mldsa87.PrivateKey), getPrivateKeySize87(), mldsa87.SignatureSize
+	case MLDSA65Algorithm:
+		return new(mldsa65.PrivateKey), MLDSA65PrivateKeySize, MLDSA65SignatureSize
+	case MLDSA87Algorithm:
+		return new(mldsa87.PrivateKey), MLDSA87PrivateKeySize, MLDSA87SignatureSize
 	default:
 		return nil, -1, -1
 	}
@@ -68,9 +48,9 @@ func getPrivateKeyAndSizes(algorithm string) (privateKeyIntf, int, int) {
 
 func getPublicKeyAndSize(algorithm string) (publicKeyIntf, int) {
 	switch algorithm {
-	case AlgorithmMLDSA65:
+	case MLDSA65Algorithm:
 		return new(mldsa65.PublicKey), mldsa65.PublicKeySize
-	case AlgorithmMLDSA87:
+	case MLDSA87Algorithm:
 		return new(mldsa87.PublicKey), mldsa87.PublicKeySize
 	default:
 		return nil, -1
@@ -99,17 +79,17 @@ func (priv *PQPrivateKey) Public() crypto.PublicKey {
 	}
 }
 
-// Sign signs a message with the private key
-func (priv *PQPrivateKey) Sign(message []byte) ([]byte, error) {
+// SignMessage signs a message with the private key.
+func (priv *PQPrivateKey) SignMessage(message []byte) ([]byte, error) {
 	privKey, expectedSize, sigSize := getPrivateKeyAndSizes(priv.Algorithm)
 	var signFunc func(privateKeyIntf, []byte, []byte)
 
 	switch priv.Algorithm {
-	case AlgorithmMLDSA65:
+	case MLDSA65Algorithm:
 		signFunc = func(pk privateKeyIntf, msg, sig []byte) {
 			mldsa65.SignTo(pk.(*mldsa65.PrivateKey), msg, nil, false, sig)
 		}
-	case AlgorithmMLDSA87:
+	case MLDSA87Algorithm:
 		signFunc = func(pk privateKeyIntf, msg, sig []byte) {
 			mldsa87.SignTo(pk.(*mldsa87.PrivateKey), msg, nil, false, sig)
 		}
@@ -135,11 +115,11 @@ func (pub *PQPublicKey) Verify(message []byte, signature []byte) bool {
 	var verifyFunc func(publicKeyIntf, []byte, []byte) bool
 
 	switch pub.Algorithm {
-	case AlgorithmMLDSA65:
+	case MLDSA65Algorithm:
 		verifyFunc = func(pk publicKeyIntf, msg, sig []byte) bool {
 			return mldsa65.Verify(pk.(*mldsa65.PublicKey), msg, nil, sig)
 		}
-	case AlgorithmMLDSA87:
+	case MLDSA87Algorithm:
 		verifyFunc = func(pk publicKeyIntf, msg, sig []byte) bool {
 			return mldsa87.Verify(pk.(*mldsa87.PublicKey), msg, nil, sig)
 		}
@@ -163,11 +143,11 @@ func GenerateMLDSAKeyPair(algorithm string) (*PQPrivateKey, *PQPublicKey, error)
 	var genFunc generateFunc
 
 	switch algorithm {
-	case AlgorithmMLDSA65:
+	case MLDSA65Algorithm:
 		genFunc = func() (publicKeyIntf, privateKeyIntf, error) {
 			return mldsa65.GenerateKey(nil)
 		}
-	case AlgorithmMLDSA87:
+	case MLDSA87Algorithm:
 		genFunc = func() (publicKeyIntf, privateKeyIntf, error) {
 			return mldsa87.GenerateKey(nil)
 		}

@@ -74,9 +74,9 @@ func (p *pqSignatureLoader) LoadDefaultSignerVerifier(privateKey crypto.PrivateK
 func (p *pqSignatureLoader) GetDefaultPublicKeyDetails(publicKey crypto.PublicKey, opts ...LoadOption) (v1.PublicKeyDetails, error) {
 	if pk, ok := publicKey.(*pqcrypto.PQPublicKey); ok {
 		switch pk.Algorithm {
-		case pqcrypto.AlgorithmMLDSA65:
+		case pqcrypto.MLDSA65Algorithm:
 			return v1.PublicKeyDetails_ML_DSA_65, nil
-		case pqcrypto.AlgorithmMLDSA87:
+		case pqcrypto.MLDSA87Algorithm:
 			return v1.PublicKeyDetails_ML_DSA_87, nil
 		default:
 			return v1.PublicKeyDetails_PUBLIC_KEY_DETAILS_UNSPECIFIED, errors.New("unsupported PQ algorithm")
@@ -102,7 +102,7 @@ func (s *MLDSASigner) SignMessage(message io.Reader, opts ...SignOption) ([]byte
 	if err != nil {
 		return nil, err
 	}
-	return s.privateKey.Sign(messageBytes)
+	return s.privateKey.SignMessage(messageBytes)
 }
 
 // LoadMLDSASigner creates a signer for ML-DSA private keys
@@ -179,7 +179,7 @@ func (sv *MLDSASignerVerifier) SignMessage(message io.Reader, opts ...SignOption
 	if err != nil {
 		return nil, err
 	}
-	return sv.privateKey.Sign(messageBytes)
+	return sv.privateKey.SignMessage(messageBytes)
 }
 
 // VerifySignature verifies the signature for the given message

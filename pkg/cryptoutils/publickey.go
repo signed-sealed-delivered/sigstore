@@ -21,6 +21,7 @@ import (
 	"crypto/ed25519"
 	"crypto/rsa"
 	"crypto/sha1" // nolint:gosec
+	"crypto/sha256"
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/asn1"
@@ -79,9 +80,27 @@ func SKID(pub crypto.PublicKey) ([]byte, error) {
 	return skid[:], nil
 }
 
-// EqualKeys compares two public keys. Supports RSA, ECDSA and ED25519.
+// EqualKeysFunc is a function type for comparing public keys
+type EqualKeysFunc func(first, second crypto.PublicKey) error
+
+// Global equal keys instance
+var equalKeys EqualKeysFunc = DefaultEqualKeys
+
+// SetEqualKeys sets the global key comparer
+func SetEqualKeys(ek EqualKeysFunc) {
+	equalKeys = ek
+}
+
+// GetEqualKeys returns the global key comparer
+func GetEqualKeys() EqualKeysFunc {
+	return equalKeys
+}
+
+// DefaultEqualKeys is the default implementation for comparing keys.
+// Supports RSA, ECDSA and ED25519.
 // If not equal, the error message contains hex-encoded SHA1 hashes of the DER-encoded keys
-func EqualKeys(first, second crypto.PublicKey) error {
+// This function is exported so custom key comparers can fall back to it.
+func DefaultEqualKeys(first, second crypto.PublicKey) error {
 	switch pub := first.(type) {
 	case *rsa.PublicKey:
 		if !pub.Equal(second) {
@@ -101,6 +120,12 @@ func EqualKeys(first, second crypto.PublicKey) error {
 	return nil
 }
 
+// EqualKeys compares two public keys using the global key comparer.
+// By default, supports RSA, ECDSA and ED25519.
+func EqualKeys(first, second crypto.PublicKey) error {
+	return GetEqualKeys()(first, second)
+}
+
 // genErrMsg generates an error message for EqualKeys
 func genErrMsg(first, second crypto.PublicKey, keyType string) string {
 	msg := fmt.Sprintf("%s public keys are not equal", keyType)
@@ -114,4 +139,25 @@ func genErrMsg(first, second crypto.PublicKey, keyType string) string {
 		return msg
 	}
 	return fmt.Sprintf("%s (%s, %s)", msg, hex.EncodeToString(firstSKID), hex.EncodeToString(secondSKID))
+}
+
+// ComputeKeyHintBytes computes a key hint for a public key as raw bytes.
+// The key hint is the first 4 bytes of SHA-256(DER-encoded public key).
+func ComputeKeyHintBytes(pubKey crypto.PublicKey) ([]byte, error) {
+	pubKeyBytes, err := MarshalPublicKeyToDER(pubKey)
+	if err != nil {
+		return nil, fmt.Errorf("marshalling public key to DER: %w", err)
+	}
+	hash := sha256.Sum256(pubKeyBytes)
+	return hash[:4], nil
+}
+
+// ComputeKeyHint computes a key hint for a public key as a hex string.
+// The key hint is the first 4 bytes of SHA-256(DER-encoded public key).
+func ComputeKeyHint(pubKey crypto.PublicKey) (string, error) {
+	hintBytes, err := ComputeKeyHintBytes(pubKey)
+	if err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(hintBytes), nil
 }

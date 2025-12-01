@@ -122,3 +122,23 @@ func (pqp *PQCKeyMarshaller) UnmarshalDERToPrivateKey(derBytes []byte) (crypto.P
 
 	return pqp.marshaller.UnmarshalDERToPrivateKey(derBytes)
 }
+
+// NewPQCEqualKeys creates a PQC-aware key comparison function that handles
+// ML-DSA keys and defers other algorithms to the provided fallback function.
+// If fallback is nil, it uses the current global EqualKeys function.
+func NewPQCEqualKeys(fallback cryptoutils.EqualKeysFunc) cryptoutils.EqualKeysFunc {
+	if fallback == nil {
+		fallback = cryptoutils.GetEqualKeys()
+	}
+
+	return func(first, second crypto.PublicKey) error {
+		if pqPub, ok := first.(*PQPublicKey); ok {
+			if pqPub.Equal(second) {
+				return nil
+			}
+			return errors.New("ml-dsa public keys are not equal")
+		}
+
+		return fallback(first, second)
+	}
+}

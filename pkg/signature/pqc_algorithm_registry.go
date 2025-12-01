@@ -18,22 +18,22 @@
 package signature
 
 import (
-       "crypto"
+	"crypto"
 
-       v1 "github.com/sigstore/protobuf-specs/gen/pb-go/common/v1"
+	v1 "github.com/sigstore/protobuf-specs/gen/pb-go/common/v1"
 )
 
 // ML-DSA algorithm type constant
 const (
-       MLDSA PublicKeyType = ED25519 + 1
+	MLDSA PublicKeyType = ED25519 + 1
 )
 
 // pqSupportedAlgorithms contains algorithm details for post-quantum algorithms.
 var pqSupportedAlgorithms = []AlgorithmDetails{
-       {v1.PublicKeyDetails_ML_DSA_65, MLDSA, crypto.Hash(0), v1.HashAlgorithm_HASH_ALGORITHM_UNSPECIFIED, nil, "ml-dsa-65"},
-       {v1.PublicKeyDetails_ML_DSA_87, MLDSA, crypto.Hash(0), v1.HashAlgorithm_HASH_ALGORITHM_UNSPECIFIED, nil, "ml-dsa-87"},
+	{v1.PublicKeyDetails_ML_DSA_65, MLDSA, crypto.Hash(0), v1.HashAlgorithm_HASH_ALGORITHM_UNSPECIFIED, nil, "ml-dsa-65"},
+	{v1.PublicKeyDetails_ML_DSA_87, MLDSA, crypto.Hash(0), v1.HashAlgorithm_HASH_ALGORITHM_UNSPECIFIED, nil, "ml-dsa-87"},
 }
 
 func init() {
-       supportedAlgorithms = append(supportedAlgorithms, pqSupportedAlgorithms...)
+	supportedAlgorithms = append(supportedAlgorithms, pqSupportedAlgorithms...)
 }

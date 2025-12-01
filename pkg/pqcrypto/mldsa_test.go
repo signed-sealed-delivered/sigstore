@@ -22,7 +22,7 @@ import (
 )
 
 func TestMLDSAKeyGeneration(t *testing.T) {
-	algorithms := []string{AlgorithmMLDSA65, AlgorithmMLDSA87}
+	algorithms := []string{MLDSA65Algorithm, MLDSA87Algorithm}
 
 	for _, alg := range algorithms {
 		t.Run(alg, func(t *testing.T) {
@@ -64,7 +64,7 @@ func TestMLDSAKeyGeneration(t *testing.T) {
 }
 
 func TestMLDSASignAndVerify(t *testing.T) {
-	algorithms := []string{AlgorithmMLDSA65, AlgorithmMLDSA87}
+	algorithms := []string{MLDSA65Algorithm, MLDSA87Algorithm}
 	message := []byte("Hello, ML-DSA!")
 
 	for _, alg := range algorithms {
@@ -74,7 +74,7 @@ func TestMLDSASignAndVerify(t *testing.T) {
 				t.Fatalf("Failed to generate %s key pair: %v", alg, err)
 			}
 
-			signature, err := privKey.Sign(message)
+			signature, err := privKey.SignMessage(message)
 			if err != nil {
 				t.Fatalf("Failed to sign message: %v", err)
 			}
@@ -103,7 +103,7 @@ func TestMLDSASignAndVerify(t *testing.T) {
 }
 
 func TestMLDSAMarshalUnmarshalPEM(t *testing.T) {
-	algorithms := []string{AlgorithmMLDSA65, AlgorithmMLDSA87}
+	algorithms := []string{MLDSA65Algorithm, MLDSA87Algorithm}
 
 	for _, alg := range algorithms {
 		t.Run(alg, func(t *testing.T) {
@@ -141,7 +141,7 @@ func TestMLDSAMarshalUnmarshalPEM(t *testing.T) {
 			}
 
 			message := []byte("Test message")
-			signature, err := unmarshaledPriv.Sign(message)
+			signature, err := unmarshaledPriv.SignMessage(message)
 			if err != nil {
 				t.Fatalf("Failed to sign with unmarshaled private key: %v", err)
 			}
@@ -154,7 +154,7 @@ func TestMLDSAMarshalUnmarshalPEM(t *testing.T) {
 }
 
 func TestMLDSAMarshalUnmarshalDER(t *testing.T) {
-	algorithms := []string{AlgorithmMLDSA65, AlgorithmMLDSA87}
+	algorithms := []string{MLDSA65Algorithm, MLDSA87Algorithm}
 
 	for _, alg := range algorithms {
 		t.Run(alg, func(t *testing.T) {
@@ -192,7 +192,7 @@ func TestMLDSAMarshalUnmarshalDER(t *testing.T) {
 			}
 
 			message := []byte("Test message")
-			signature, err := unmarshaledPriv.Sign(message)
+			signature, err := unmarshaledPriv.SignMessage(message)
 			if err != nil {
 				t.Fatalf("Failed to sign with unmarshaled private key: %v", err)
 			}

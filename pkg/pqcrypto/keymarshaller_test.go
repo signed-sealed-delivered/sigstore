@@ -27,7 +27,7 @@ import (
 func TestPQCKeyMarshallerWithMLDSAKeys(t *testing.T) {
 	pqcProvider := NewPQCKeyMarshaller(nil)
 
-	algorithms := []string{AlgorithmMLDSA65, AlgorithmMLDSA87}
+	algorithms := []string{MLDSA65Algorithm, MLDSA87Algorithm}
 
 	for _, alg := range algorithms {
 		t.Run(alg, func(t *testing.T) {
@@ -175,4 +175,3 @@ func TestNewPQCKeyMarshallerWithNilProvider(t *testing.T) {
 		t.Fatal("PQC provider should have a classical marshaler even when nil is passed")
 	}
 }
-

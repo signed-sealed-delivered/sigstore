@@ -22,11 +22,15 @@ import (
 	"github.com/sigstore/sigstore/pkg/pqcrypto"
 )
 
-// init initializes the PQC-aware key marshaler when the pq_circl build tag is enabled.
-// This automatically replaces the default key marshaler with one that supports both
+// init initializes the PQC-aware key marshaler and key comparer when the pq_circl or pq_openssl build tag is enabled.
+// This automatically replaces the default key marshaler and comparer with ones that support both
 // classical algorithms and ML-DSA post-quantum algorithms.
 func init() {
 	currentMarshaler := cryptoutils.GetKeyMarshaller()
 	pqcMarshaler := pqcrypto.NewPQCKeyMarshaller(currentMarshaler)
 	cryptoutils.SetKeyMarshaller(pqcMarshaler)
+
+	currentEqualKeys := cryptoutils.GetEqualKeys()
+	pqcEqualKeys := pqcrypto.NewPQCEqualKeys(currentEqualKeys)
+	cryptoutils.SetEqualKeys(pqcEqualKeys)
 }

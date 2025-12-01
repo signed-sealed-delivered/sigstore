@@ -36,13 +36,7 @@ import (
 
 // easy checking of C array sizes so no funny business
 const (
-	mldsa65PubSize  = 1952
-	mldsa65PrivSize = 4032
-	mldsa87PubSize  = 2592
-	mldsa87PrivSize = 4896
-	sigSize65       = 3309
-	sigSize87       = 4627
-	seedSize        = 32
+	seedSize = 32
 )
 
 // helper function to cast Go byte KeyData into char*, required by OSSL API
@@ -58,28 +52,12 @@ func CUint8tStar(i int) *C.uint8_t {
 	return (*C.uint8_t)(ptr)
 }
 
-// These getters mirror those in mldsa_circl
-// Currently, they're set at fixed values, but after testing I will
-// update them to draw from OSSL API (there is no easy parameter to call)
-func getPublicKeySize65() int {
-	return mldsa65PubSize
-}
-func getPrivateKeySize65() int {
-	return mldsa65PrivSize
-}
-func getPublicKeySize87() int {
-	return mldsa87PubSize
-}
-func getPrivateKeySize87() int {
-	return mldsa87PrivSize
-}
-
 func getPublicAndPrivateKeySizes(algorithm string) (int, int) {
 	switch algorithm {
-	case AlgorithmMLDSA65:
-		return getPublicKeySize65(), getPrivateKeySize65()
-	case AlgorithmMLDSA87:
-		return getPublicKeySize87(), getPrivateKeySize87()
+	case MLDSA65Algorithm:
+		return MLDSA65PublicKeySize, MLDSA65PrivateKeySize
+	case MLDSA87Algorithm:
+		return MLDSA87PublicKeySize, MLDSA87PrivateKeySize
 	default: // Shouldn't happen, since algorithm is checked before creating the key struct
 		return -1, -1
 	}
@@ -140,17 +118,16 @@ func (pub *PQPublicKey) Verify(message []byte, signature []byte) bool {
 	return res == 1
 }
 
-// signs a message with existing private key
-// origin of key (CIRCL vs OSSL) is irrelevant
-func (priv *PQPrivateKey) Sign(message []byte) ([]byte, error) {
+// SignMessage signs a message with the private key.
+func (priv *PQPrivateKey) SignMessage(message []byte) ([]byte, error) {
 
 	var sigSize int
 
 	switch priv.Algorithm {
-	case AlgorithmMLDSA65:
-		sigSize = sigSize65
-	case AlgorithmMLDSA87:
-		sigSize = sigSize87
+	case MLDSA65Algorithm:
+		sigSize = MLDSA65SignatureSize
+	case MLDSA87Algorithm:
+		sigSize = MLDSA87SignatureSize
 	default:
 		return nil, fmt.Errorf("unsupported ML-DSA algorithm: %s", priv.Algorithm)
 	}

@@ -18,22 +18,32 @@
 package pqcrypto
 
 import (
+	"crypto"
 	"crypto/x509/pkix"
 	"encoding/asn1"
 	"encoding/pem"
 	"errors"
 	"fmt"
+	"io"
 	"slices"
 )
 
-// Algorithm name constants
 const (
-	AlgorithmMLDSA65 = "ML-DSA-65"
-	AlgorithmMLDSA87 = "ML-DSA-87"
+	// Algorithm name constants
+	MLDSA65Algorithm = "ML-DSA-65"
+	MLDSA87Algorithm = "ML-DSA-87"
+	// ML-DSA-65 sizes
+	MLDSA65PrivateKeySize = 4032
+	MLDSA65PublicKeySize  = 1952
+	MLDSA65SignatureSize  = 3309
+	// ML-DSA-87 sizes
+	MLDSA87PrivateKeySize = 4896
+	MLDSA87PublicKeySize  = 2592
+	MLDSA87SignatureSize  = 4627
 )
 
 // Default algorithm
-const DefaultAlgorithm = AlgorithmMLDSA65
+const DefaultAlgorithm = MLDSA65Algorithm
 
 // subjectPublicKeyInfo represents the ASN.1 structure for public keys
 // https://tools.ietf.org/html/rfc5280#section-4.1.2.7
@@ -52,16 +62,16 @@ type pkcs8PrivateKeyInfo struct {
 
 // SupportedAlgorithms lists all supported ML-DSA algorithms
 var SupportedAlgorithms = []string{
-	AlgorithmMLDSA65,
-	AlgorithmMLDSA87,
+	MLDSA65Algorithm,
+	MLDSA87Algorithm,
 }
 
 // ML-DSA algorithm OIDs
 var (
 	// OID for ML-DSA-65 (2.16.840.1.101.3.4.3.18)
-	MLDsaOID65 = asn1.ObjectIdentifier{2, 16, 840, 1, 101, 3, 4, 3, 18}
+	MLDSA65OID = asn1.ObjectIdentifier{2, 16, 840, 1, 101, 3, 4, 3, 18}
 	// OID for ML-DSA-87 (2.16.840.1.101.3.4.3.19)
-	MLDsaOID87 = asn1.ObjectIdentifier{2, 16, 840, 1, 101, 3, 4, 3, 19}
+	MLDSA87OID = asn1.ObjectIdentifier{2, 16, 840, 1, 101, 3, 4, 3, 19}
 )
 
 // IsAlgorithmSupported checks if an algorithm is supported
@@ -75,10 +85,26 @@ type PQPublicKey struct {
 	KeyData   []byte
 }
 
+func (pub *PQPublicKey) Equal(second crypto.PublicKey) bool {
+	other, ok := second.(*PQPublicKey)
+	if !ok {
+		return false
+	}
+	return pub.Algorithm == other.Algorithm && slices.Equal(pub.KeyData, other.KeyData)
+}
+
 // PQPrivateKey represents a generic ML-DSA private key
 type PQPrivateKey struct {
 	Algorithm string
 	KeyData   []byte
+}
+
+// Sign implements the crypto.Signer interface for ML-DSA keys.
+// For ML-DSA (a pure signature scheme), the rand parameter is ignored,
+// and the digest parameter contains the full message to be signed (not a hash).
+// This is similar to Ed25519, which also signs full messages.
+func (priv *PQPrivateKey) Sign(rand io.Reader, digest []byte, opts crypto.SignerOpts) ([]byte, error) {
+	return priv.SignMessage(digest)
 }
 
 // MarshalMLDSAPublicKeyToPEM converts an ML-DSA public key to PEM format
@@ -98,10 +124,10 @@ func MarshalMLDSAPublicKeyToPEM(pub *PQPublicKey) ([]byte, error) {
 func MarshalMLDSAPublicKeyToDER(pub *PQPublicKey) ([]byte, error) {
 	var oid asn1.ObjectIdentifier
 	switch pub.Algorithm {
-	case AlgorithmMLDSA65:
-		oid = MLDsaOID65
-	case AlgorithmMLDSA87:
-		oid = MLDsaOID87
+	case MLDSA65Algorithm:
+		oid = MLDSA65OID
+	case MLDSA87Algorithm:
+		oid = MLDSA87OID
 	default:
 		return nil, fmt.Errorf("unsupported ML-DSA algorithm: %s", pub.Algorithm)
 	}
@@ -127,12 +153,12 @@ func UnmarshalMLDSAPublicKeyFromDER(derBytes []byte) (*PQPublicKey, error) {
 
 	var algorithm string
 	var expectedSize int
-	if publicKeyInfo.Algorithm.Algorithm.Equal(MLDsaOID65) {
-		algorithm = AlgorithmMLDSA65
-		expectedSize = getPublicKeySize65()
-	} else if publicKeyInfo.Algorithm.Algorithm.Equal(MLDsaOID87) {
-		algorithm = AlgorithmMLDSA87
-		expectedSize = getPublicKeySize87()
+	if publicKeyInfo.Algorithm.Algorithm.Equal(MLDSA65OID) {
+		algorithm = MLDSA65Algorithm
+		expectedSize = MLDSA65PublicKeySize
+	} else if publicKeyInfo.Algorithm.Algorithm.Equal(MLDSA87OID) {
+		algorithm = MLDSA87Algorithm
+		expectedSize = MLDSA87PublicKeySize
 	} else {
 		return nil, errors.New("unsupported ML-DSA algorithm OID")
 	}
@@ -177,10 +203,10 @@ func MarshalMLDSAPrivateKeyToPEM(priv *PQPrivateKey) ([]byte, error) {
 func MarshalMLDSAPrivateKeyToDER(priv *PQPrivateKey) ([]byte, error) {
 	var oid asn1.ObjectIdentifier
 	switch priv.Algorithm {
-	case AlgorithmMLDSA65:
-		oid = MLDsaOID65
-	case AlgorithmMLDSA87:
-		oid = MLDsaOID87
+	case MLDSA65Algorithm:
+		oid = MLDSA65OID
+	case MLDSA87Algorithm:
+		oid = MLDSA87OID
 	default:
 		return nil, fmt.Errorf("unsupported ML-DSA algorithm: %s", priv.Algorithm)
 	}
@@ -204,12 +230,12 @@ func UnmarshalMLDSAPrivateKeyFromDER(derBytes []byte) (*PQPrivateKey, error) {
 
 	var algorithm string
 	var expectedSize int
-	if privateKeyInfo.PrivateKeyAlgorithm.Algorithm.Equal(MLDsaOID65) {
-		algorithm = AlgorithmMLDSA65
-		expectedSize = getPrivateKeySize65()
-	} else if privateKeyInfo.PrivateKeyAlgorithm.Algorithm.Equal(MLDsaOID87) {
-		algorithm = AlgorithmMLDSA87
-		expectedSize = getPrivateKeySize87()
+	if privateKeyInfo.PrivateKeyAlgorithm.Algorithm.Equal(MLDSA65OID) {
+		algorithm = MLDSA65Algorithm
+		expectedSize = MLDSA65PrivateKeySize
+	} else if privateKeyInfo.PrivateKeyAlgorithm.Algorithm.Equal(MLDSA87OID) {
+		algorithm = MLDSA87Algorithm
+		expectedSize = MLDSA87PrivateKeySize
 	} else {
 		return nil, errors.New("unsupported ML-DSA algorithm OID")
 	}

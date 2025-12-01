@@ -32,8 +32,8 @@ func TestAlgorithmRegistryMLDSASupport(t *testing.T) {
 		alg      string
 		expected v1.PublicKeyDetails
 	}{
-		{"ML-DSA-65", pqcrypto.AlgorithmMLDSA65, v1.PublicKeyDetails_ML_DSA_65},
-		{"ML-DSA-87", pqcrypto.AlgorithmMLDSA87, v1.PublicKeyDetails_ML_DSA_87},
+		{"ML-DSA-65", pqcrypto.MLDSA65Algorithm, v1.PublicKeyDetails_ML_DSA_65},
+		{"ML-DSA-87", pqcrypto.MLDSA87Algorithm, v1.PublicKeyDetails_ML_DSA_87},
 	}
 
 	for _, tc := range algorithms {
