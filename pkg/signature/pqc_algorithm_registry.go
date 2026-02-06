@@ -19,6 +19,7 @@ package signature
 
 import (
 	"crypto"
+	"encoding/asn1"
 
 	v1 "github.com/sigstore/protobuf-specs/gen/pb-go/common/v1"
 )
@@ -28,10 +29,18 @@ const (
 	MLDSA PublicKeyType = ED25519 + 1
 )
 
+// Post-quantum signature algorithm OIDs from NIST FIPS 204 (ML-DSA)
+var (
+	// OIDMLDSA65 is the OID for ML-DSA-65 (2.16.840.1.101.3.4.3.18)
+	OIDMLDSA65 = asn1.ObjectIdentifier{2, 16, 840, 1, 101, 3, 4, 3, 18}
+	// OIDMLDSA87 is the OID for ML-DSA-87 (2.16.840.1.101.3.4.3.19)
+	OIDMLDSA87 = asn1.ObjectIdentifier{2, 16, 840, 1, 101, 3, 4, 3, 19}
+)
+
 // pqSupportedAlgorithms contains algorithm details for post-quantum algorithms.
 var pqSupportedAlgorithms = []AlgorithmDetails{
-	{v1.PublicKeyDetails_ML_DSA_65, MLDSA, crypto.Hash(0), v1.HashAlgorithm_HASH_ALGORITHM_UNSPECIFIED, nil, "ml-dsa-65"},
-	{v1.PublicKeyDetails_ML_DSA_87, MLDSA, crypto.Hash(0), v1.HashAlgorithm_HASH_ALGORITHM_UNSPECIFIED, nil, "ml-dsa-87"},
+	{v1.PublicKeyDetails_ML_DSA_65, MLDSA, crypto.Hash(0), v1.HashAlgorithm_HASH_ALGORITHM_UNSPECIFIED, nil, "ml-dsa-65", OIDMLDSA65},
+	{v1.PublicKeyDetails_ML_DSA_87, MLDSA, crypto.Hash(0), v1.HashAlgorithm_HASH_ALGORITHM_UNSPECIFIED, nil, "ml-dsa-87", OIDMLDSA87},
 }
 
 func init() {
