@@ -220,7 +220,11 @@ func MarshalMLDSAPrivateKeyToDER(priv *PQPrivateKey) ([]byte, error) {
 	})
 }
 
-// UnmarshalMLDSAPrivateKeyFromDER converts DER bytes to an ML-DSA private key
+// UnmarshalMLDSAPrivateKeyFromDER converts DER bytes to an ML-DSA private key.
+// This function accepts two encodings of the PKCS#8 privateKey field:
+//   - Raw expanded key bytes directly (the format this library produces).
+//   - OpenSSL 3.5+ format: a SEQUENCE { seed OCTET STRING, expandedKey OCTET STRING },
+//     as produced by `openssl genpkey -algorithm ML-DSA-65`.
 func UnmarshalMLDSAPrivateKeyFromDER(derBytes []byte) (*PQPrivateKey, error) {
 	var privateKeyInfo pkcs8PrivateKeyInfo
 
@@ -239,13 +243,22 @@ func UnmarshalMLDSAPrivateKeyFromDER(derBytes []byte) (*PQPrivateKey, error) {
 	} else {
 		return nil, errors.New("unsupported ML-DSA algorithm OID")
 	}
-	if len(privateKeyInfo.PrivateKey) != expectedSize {
-		return nil, errors.New("invalid private key size")
+
+	keyData := privateKeyInfo.PrivateKey
+	if len(keyData) != expectedSize {
+		var opensslKey struct {
+			Seed        []byte
+			ExpandedKey []byte
+		}
+		if _, err := asn1.Unmarshal(keyData, &opensslKey); err != nil || len(opensslKey.ExpandedKey) != expectedSize {
+			return nil, errors.New("invalid private key size")
+		}
+		keyData = opensslKey.ExpandedKey
 	}
 
 	return &PQPrivateKey{
 		Algorithm: algorithm,
-		KeyData:   privateKeyInfo.PrivateKey,
+		KeyData:   keyData,
 	}, nil
 }
 
