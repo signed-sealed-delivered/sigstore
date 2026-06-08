@@ -207,6 +207,16 @@ type AlgorithmRegistryConfig struct {
 	permittedAlgorithms []AlgorithmDetails
 }
 
+// SupportedSignatureAlgorithms returns the identifiers of all currently
+// registered signature algorithms.
+func SupportedSignatureAlgorithms() []v1.PublicKeyDetails {
+	out := make([]v1.PublicKeyDetails, len(supportedAlgorithms))
+	for i, a := range supportedAlgorithms {
+		out[i] = a.knownAlgorithm
+	}
+	return out
+}
+
 // GetAlgorithmDetails retrieves a set of details for a given v1.PublicKeyDetails flag that allows users to
 // introspect the public key algorithm, hash algorithm and more.
 func GetAlgorithmDetails(knownSignatureAlgorithm v1.PublicKeyDetails) (AlgorithmDetails, error) {

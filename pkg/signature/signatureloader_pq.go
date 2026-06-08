@@ -132,16 +132,31 @@ func (v *MLDSAVerifier) PublicKey(opts ...PublicKeyOption) (crypto.PublicKey, er
 	return v.publicKey, nil
 }
 
-// VerifySignature verifies the signature for the given message
+// VerifySignature verifies the signature for the given message.
+// ML-DSA is a pure signature scheme that signs the full message bytes.
+// When opts include WithDigest, the digest bytes are used as the message
+// (supporting Rekor's hashedrekord validation path which passes a nil message
+// reader with a pre-computed digest via options.WithDigest).
 func (v *MLDSAVerifier) VerifySignature(signature, message io.Reader, opts ...VerifyOption) error {
 	sigBytes, err := io.ReadAll(signature)
 	if err != nil {
 		return err
 	}
 
-	msgBytes, err := io.ReadAll(message)
-	if err != nil {
-		return err
+	// Check if a digest was provided via options (Rekor's hashedrekord validation path).
+	var digest []byte
+	for _, opt := range opts {
+		opt.ApplyDigest(&digest)
+	}
+
+	var msgBytes []byte
+	if len(digest) > 0 {
+		msgBytes = digest
+	} else if message != nil {
+		msgBytes, err = io.ReadAll(message)
+		if err != nil {
+			return err
+		}
 	}
 
 	if !v.publicKey.Verify(msgBytes, sigBytes) {

@@ -21,7 +21,6 @@ import (
 	"crypto/ed25519"
 	"crypto/rsa"
 	"crypto/sha1" // nolint:gosec
-	"crypto/sha256"
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/asn1"
@@ -139,25 +138,4 @@ func genErrMsg(first, second crypto.PublicKey, keyType string) string {
 		return msg
 	}
 	return fmt.Sprintf("%s (%s, %s)", msg, hex.EncodeToString(firstSKID), hex.EncodeToString(secondSKID))
-}
-
-// ComputeKeyHintBytes computes a key hint for a public key as raw bytes.
-// The key hint is the first 4 bytes of SHA-256(DER-encoded public key).
-func ComputeKeyHintBytes(pubKey crypto.PublicKey) ([]byte, error) {
-	pubKeyBytes, err := MarshalPublicKeyToDER(pubKey)
-	if err != nil {
-		return nil, fmt.Errorf("marshalling public key to DER: %w", err)
-	}
-	hash := sha256.Sum256(pubKeyBytes)
-	return hash[:4], nil
-}
-
-// ComputeKeyHint computes a key hint for a public key as a hex string.
-// The key hint is the first 4 bytes of SHA-256(DER-encoded public key).
-func ComputeKeyHint(pubKey crypto.PublicKey) (string, error) {
-	hintBytes, err := ComputeKeyHintBytes(pubKey)
-	if err != nil {
-		return "", err
-	}
-	return hex.EncodeToString(hintBytes), nil
 }
