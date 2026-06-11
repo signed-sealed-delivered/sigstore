@@ -47,30 +47,7 @@ func LoadVerifier(publicKey crypto.PublicKey, hashFunc crypto.Hash) (Verifier, e
 // LoadVerifierWithOpts returns a signature.Verifier based on the algorithm of the public key
 // provided that will use the hash function specified when computing digests.
 func LoadVerifierWithOpts(publicKey crypto.PublicKey, opts ...LoadOption) (Verifier, error) {
-	var rsaPSSOptions *rsa.PSSOptions
-	var useED25519ph bool
-	hashFunc := crypto.SHA256
-	for _, o := range opts {
-		o.ApplyED25519ph(&useED25519ph)
-		o.ApplyHash(&hashFunc)
-		o.ApplyRSAPSS(&rsaPSSOptions)
-	}
-
-	switch pk := publicKey.(type) {
-	case *rsa.PublicKey:
-		if rsaPSSOptions != nil {
-			return LoadRSAPSSVerifier(pk, hashFunc, rsaPSSOptions)
-		}
-		return LoadRSAPKCS1v15Verifier(pk, hashFunc)
-	case *ecdsa.PublicKey:
-		return LoadECDSAVerifier(pk, hashFunc)
-	case ed25519.PublicKey:
-		if useED25519ph {
-			return LoadED25519phVerifier(pk)
-		}
-		return LoadED25519Verifier(pk)
-	}
-	return nil, errors.New("unsupported public key type")
+	return signatureLoader.LoadVerifierWithOpts(publicKey, opts...)
 }
 
 // LoadUnsafeVerifier returns a signature.Verifier based on the algorithm of the public key

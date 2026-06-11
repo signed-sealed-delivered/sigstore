@@ -3,6 +3,7 @@ module github.com/sigstore/sigstore
 go 1.25.0
 
 require (
+	github.com/cloudflare/circl v1.6.3
 	github.com/coreos/go-oidc/v3 v3.18.0
 	github.com/go-jose/go-jose/v4 v4.1.4
 	github.com/go-rod/rod v0.116.2

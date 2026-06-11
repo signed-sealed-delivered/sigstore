@@ -26,7 +26,6 @@ import (
 	"crypto/x509/pkix"
 	"encoding/asn1"
 	"encoding/hex"
-	"encoding/pem"
 	"errors"
 	"fmt"
 	"slices"
@@ -48,36 +47,22 @@ type subjectPublicKeyInfo struct {
 
 // UnmarshalPEMToPublicKey converts a PEM-encoded byte slice into a crypto.PublicKey
 func UnmarshalPEMToPublicKey(pemBytes []byte) (crypto.PublicKey, error) {
-	derBytes, _ := pem.Decode(pemBytes)
-	if derBytes == nil {
-		return nil, errors.New("PEM decoding failed")
-	}
-	switch derBytes.Type {
-	case string(PublicKeyPEMType):
-		return x509.ParsePKIXPublicKey(derBytes.Bytes)
-	case string(PKCS1PublicKeyPEMType):
-		return x509.ParsePKCS1PublicKey(derBytes.Bytes)
-	default:
-		return nil, fmt.Errorf("unknown Public key PEM file type: %v. Are you passing the correct public key?",
-			derBytes.Type)
-	}
+	return GetKeyMarshaller().UnmarshalPEMToPublicKey(pemBytes)
+}
+
+// UnmarshalDERToPublicKey converts DER bytes to crypto.PublicKey
+func UnmarshalDERToPublicKey(derBytes []byte) (crypto.PublicKey, error) {
+	return GetKeyMarshaller().UnmarshalDERToPublicKey(derBytes)
 }
 
 // MarshalPublicKeyToDER converts a crypto.PublicKey into a PKIX, ASN.1 DER byte slice
 func MarshalPublicKeyToDER(pub crypto.PublicKey) ([]byte, error) {
-	if pub == nil {
-		return nil, errors.New("empty key")
-	}
-	return x509.MarshalPKIXPublicKey(pub)
+	return GetKeyMarshaller().MarshalPublicKeyToDER(pub)
 }
 
 // MarshalPublicKeyToPEM converts a crypto.PublicKey into a PEM-encoded byte slice
 func MarshalPublicKeyToPEM(pub crypto.PublicKey) ([]byte, error) {
-	derBytes, err := MarshalPublicKeyToDER(pub)
-	if err != nil {
-		return nil, err
-	}
-	return PEMEncode(PublicKeyPEMType, derBytes), nil
+	return GetKeyMarshaller().MarshalPublicKeyToPEM(pub)
 }
 
 // SKID generates a 160-bit SHA-1 hash of the value of the BIT STRING
@@ -96,9 +81,27 @@ func SKID(pub crypto.PublicKey) ([]byte, error) {
 	return skid[:], nil
 }
 
-// EqualKeys compares two public keys. Supports RSA, ECDSA and ED25519.
+// EqualKeysFunc is a function type for comparing public keys
+type EqualKeysFunc func(first, second crypto.PublicKey) error
+
+// Global equal keys instance
+var equalKeys EqualKeysFunc = DefaultEqualKeys
+
+// SetEqualKeys sets the global key comparer
+func SetEqualKeys(ek EqualKeysFunc) {
+	equalKeys = ek
+}
+
+// GetEqualKeys returns the global key comparer
+func GetEqualKeys() EqualKeysFunc {
+	return equalKeys
+}
+
+// DefaultEqualKeys is the default implementation for comparing keys.
+// Supports RSA, ECDSA and ED25519.
 // If not equal, the error message contains hex-encoded SHA1 hashes of the DER-encoded keys
-func EqualKeys(first, second crypto.PublicKey) error {
+// This function is exported so custom key comparers can fall back to it.
+func DefaultEqualKeys(first, second crypto.PublicKey) error {
 	switch pub := first.(type) {
 	case *rsa.PublicKey:
 		if !pub.Equal(second) {
@@ -116,6 +119,12 @@ func EqualKeys(first, second crypto.PublicKey) error {
 		return errors.New("unsupported key type")
 	}
 	return nil
+}
+
+// EqualKeys compares two public keys using the global key comparer.
+// By default, supports RSA, ECDSA and ED25519.
+func EqualKeys(first, second crypto.PublicKey) error {
+	return GetEqualKeys()(first, second)
 }
 
 // genErrMsg generates an error message for EqualKeys
@@ -142,16 +151,15 @@ func ValidatePubKey(pub crypto.PublicKey) error {
 	switch pk := pub.(type) {
 	case *rsa.PublicKey:
 		if !slices.Contains([]int{2048, 3072, 4096}, pk.Size()*8) {
-			return fmt.Errorf("rsa key size %d is not supported supported, modulus size must be 2048, 3072, or 4096", pk.Size()*8)
+			return fmt.Errorf("rsa key size %d is not supported, modulus size must be 2048, 3072, or 4096", pk.Size()*8)
 		}
 		return nil
 	case *ecdsa.PublicKey:
 		if !slices.Contains([]elliptic.Curve{elliptic.P256(), elliptic.P384(), elliptic.P521()}, pk.Curve) {
-			return fmt.Errorf("ecdsa curve %T is not supported, must be NIST P-256, P-384 or P-521", pk.Curve)
+			return fmt.Errorf("ecdsa curve %s is not supported, must be NIST P-256, P-384 or P-521", pk.Curve.Params().Name)
 		}
 		return nil
 	case ed25519.PublicKey:
-		// Nothing to validate for Ed25519
 		return nil
 	}
 	return fmt.Errorf("unsupported public key type: %T", pub)

@@ -17,9 +17,6 @@ package signature
 
 import (
 	"crypto"
-	"crypto/ecdsa"
-	"crypto/ed25519"
-	"crypto/rsa"
 	"errors"
 	"io"
 	"os"
@@ -63,30 +60,7 @@ func LoadSigner(privateKey crypto.PrivateKey, hashFunc crypto.Hash) (Signer, err
 // LoadSignerWithOpts returns a signature.Signer based on the algorithm of the private key
 // provided.
 func LoadSignerWithOpts(privateKey crypto.PrivateKey, opts ...LoadOption) (Signer, error) {
-	var rsaPSSOptions *rsa.PSSOptions
-	var useED25519ph bool
-	hashFunc := crypto.SHA256
-	for _, o := range opts {
-		o.ApplyED25519ph(&useED25519ph)
-		o.ApplyHash(&hashFunc)
-		o.ApplyRSAPSS(&rsaPSSOptions)
-	}
-
-	switch pk := privateKey.(type) {
-	case *rsa.PrivateKey:
-		if rsaPSSOptions != nil {
-			return LoadRSAPSSSigner(pk, hashFunc, rsaPSSOptions)
-		}
-		return LoadRSAPKCS1v15Signer(pk, hashFunc)
-	case *ecdsa.PrivateKey:
-		return LoadECDSASigner(pk, hashFunc)
-	case ed25519.PrivateKey:
-		if useED25519ph {
-			return LoadED25519phSigner(pk)
-		}
-		return LoadED25519Signer(pk)
-	}
-	return nil, errors.New("unsupported public key type")
+	return signatureLoader.LoadSignerWithOpts(privateKey, opts...)
 }
 
 // LoadSignerFromPEMFile returns a signature.Signer based on the algorithm of the private key

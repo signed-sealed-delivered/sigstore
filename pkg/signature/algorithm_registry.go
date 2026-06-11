@@ -20,11 +20,32 @@ import (
 	"crypto/ecdsa"
 	"crypto/ed25519"
 	"crypto/elliptic"
+	"crypto/rand"
 	"crypto/rsa"
-	"errors"
+	"encoding/asn1"
 	"fmt"
 
 	v1 "github.com/sigstore/protobuf-specs/gen/pb-go/common/v1"
+)
+
+// checkKeyExtensions maps PublicKeyType to a function that checks whether a
+// given public key matches algorithm details of that type.
+var checkKeyExtensions = map[PublicKeyType]func(AlgorithmDetails, crypto.PublicKey) bool{}
+
+// Classical signature algorithm OIDs from various specifications:
+var (
+	// ECDSA signature algorithm OIDs (with SHA-2)
+	OIDECDSAWithSHA256 = asn1.ObjectIdentifier{1, 2, 840, 10045, 4, 3, 2}
+	OIDECDSAWithSHA384 = asn1.ObjectIdentifier{1, 2, 840, 10045, 4, 3, 3}
+	OIDECDSAWithSHA512 = asn1.ObjectIdentifier{1, 2, 840, 10045, 4, 3, 4}
+	// Ed25519 signature algorithm OID (pure EdDSA, no prehashing)
+	OIDEd25519 = asn1.ObjectIdentifier{1, 3, 101, 112}
+	// RSA PKCS#1 v1.5 signature algorithm OIDs
+	OIDRSAPKCS1v15SHA256 = asn1.ObjectIdentifier{1, 2, 840, 113549, 1, 1, 11}
+	OIDRSAPKCS1v15SHA384 = asn1.ObjectIdentifier{1, 2, 840, 113549, 1, 1, 12}
+	OIDRSAPKCS1v15SHA512 = asn1.ObjectIdentifier{1, 2, 840, 113549, 1, 1, 13}
+	// RSA-PSS signature algorithm OID (parameters specify hash)
+	OIDRSAPSS = asn1.ObjectIdentifier{1, 2, 840, 113549, 1, 1, 10}
 )
 
 // PublicKeyType represents the public key algorithm for a given signature algorithm.
@@ -67,6 +88,10 @@ type AlgorithmDetails struct {
 	// flagValue is a string representation of the signature algorithm that follows the naming conventions of CLI
 	// arguments that are used for Sigstore services.
 	flagValue string
+
+	// oid is the ASN.1 Object Identifier for this signature algorithm.
+	// This is used in X.509 certificates and other ASN.1 structures.
+	oid asn1.ObjectIdentifier
 }
 
 // GetSignatureAlgorithm returns the PublicKeyDetails associated with the algorithm details.
@@ -100,6 +125,12 @@ func (a AlgorithmDetails) GetRSAKeySize() (RSAKeySize, error) {
 		return 0, fmt.Errorf("unable to retrieve key size for RSA, malformed algorithm details?: %T", a.keyType)
 	}
 	return rsaKeySize, nil
+}
+
+// GetOID returns the ASN.1 Object Identifier for the signature algorithm.
+// This OID is used in X.509 certificates and other ASN.1 structures.
+func (a AlgorithmDetails) GetOID() asn1.ObjectIdentifier {
+	return a.oid
 }
 
 // GetECDSACurve returns the elliptic curve for the algorithm details, if the key type is ECDSA.
@@ -141,6 +172,9 @@ func (a AlgorithmDetails) checkKey(pubKey crypto.PublicKey) (bool, error) {
 		_, ok := pubKey.(ed25519.PublicKey)
 		return ok, nil
 	}
+	if fn := checkKeyExtensions[a.keyType]; fn != nil {
+		return fn(a, pubKey), nil
+	}
 	return false, fmt.Errorf("unrecognized key type: %T", a.keyType)
 }
 
@@ -148,23 +182,70 @@ func (a AlgorithmDetails) checkHash(hashType crypto.Hash) bool {
 	return a.hashType == hashType
 }
 
+// keyFamilyNames maps a PublicKeyType to the key family name used in requests
+// to Sigstore services (e.g. Fulcio).
+var keyFamilyNames = map[PublicKeyType]string{
+	RSA:     "RSA",
+	ECDSA:   "ECDSA",
+	ED25519: "ED25519",
+}
+
+// GetKeyFamilyName returns the top-level key algorithm family name, suitable
+// for use in requests to Fulcio. Returns "" for unregistered key types.
+func (a AlgorithmDetails) GetKeyFamilyName() string {
+	return keyFamilyNames[a.keyType]
+}
+
+// keyGenerators maps a PublicKeyType to a function that generates a private key
+// for that algorithm.
+var keyGenerators = map[PublicKeyType]func(AlgorithmDetails) (crypto.PrivateKey, error){
+	RSA: func(a AlgorithmDetails) (crypto.PrivateKey, error) {
+		keySize, err := a.GetRSAKeySize()
+		if err != nil {
+			return nil, err
+		}
+		return rsa.GenerateKey(rand.Reader, int(keySize))
+	},
+	ECDSA: func(a AlgorithmDetails) (crypto.PrivateKey, error) {
+		curve, err := a.GetECDSACurve()
+		if err != nil {
+			return nil, err
+		}
+		return ecdsa.GenerateKey(*curve, rand.Reader)
+	},
+	ED25519: func(a AlgorithmDetails) (crypto.PrivateKey, error) {
+		_, priv, err := ed25519.GenerateKey(rand.Reader)
+		return priv, err
+	},
+}
+
+// GenerateKey generates a new private key for the algorithm described by a.
+// Returns an error if no generator is registered for the key type.
+func (a AlgorithmDetails) GenerateKey() (crypto.PrivateKey, error) {
+	gen, ok := keyGenerators[a.keyType]
+	if !ok {
+		return nil, fmt.Errorf("no key generator registered for key type %v", a.keyType)
+	}
+	return gen(a)
+}
+
 // Note that deprecated options in PublicKeyDetails are not included in this
 // list, including PKCS1v1.5 encoded RSA. Refer to the v1.PublicKeyDetails enum
 // for more details.
 var supportedAlgorithms = []AlgorithmDetails{
-	{v1.PublicKeyDetails_PKIX_RSA_PKCS1V15_2048_SHA256, RSA, crypto.SHA256, v1.HashAlgorithm_SHA2_256, RSAKeySize(2048), "rsa-sign-pkcs1-2048-sha256"},
-	{v1.PublicKeyDetails_PKIX_RSA_PKCS1V15_3072_SHA256, RSA, crypto.SHA256, v1.HashAlgorithm_SHA2_256, RSAKeySize(3072), "rsa-sign-pkcs1-3072-sha256"},
-	{v1.PublicKeyDetails_PKIX_RSA_PKCS1V15_4096_SHA256, RSA, crypto.SHA256, v1.HashAlgorithm_SHA2_256, RSAKeySize(4096), "rsa-sign-pkcs1-4096-sha256"},
-	{v1.PublicKeyDetails_PKIX_RSA_PSS_2048_SHA256, RSA, crypto.SHA256, v1.HashAlgorithm_SHA2_256, RSAKeySize(2048), "rsa-sign-pss-2048-sha256"},
-	{v1.PublicKeyDetails_PKIX_RSA_PSS_3072_SHA256, RSA, crypto.SHA256, v1.HashAlgorithm_SHA2_256, RSAKeySize(3072), "rsa-sign-pss-3072-sha256"},
-	{v1.PublicKeyDetails_PKIX_RSA_PSS_4096_SHA256, RSA, crypto.SHA256, v1.HashAlgorithm_SHA2_256, RSAKeySize(4096), "rsa-sign-pss-4096-sha256"},
-	{v1.PublicKeyDetails_PKIX_ECDSA_P256_SHA_256, ECDSA, crypto.SHA256, v1.HashAlgorithm_SHA2_256, elliptic.P256(), "ecdsa-sha2-256-nistp256"},
-	{v1.PublicKeyDetails_PKIX_ECDSA_P384_SHA_384, ECDSA, crypto.SHA384, v1.HashAlgorithm_SHA2_384, elliptic.P384(), "ecdsa-sha2-384-nistp384"},
-	{v1.PublicKeyDetails_PKIX_ECDSA_P384_SHA_256, ECDSA, crypto.SHA256, v1.HashAlgorithm_SHA2_256, elliptic.P384(), "ecdsa-sha2-256-nistp384"}, //nolint:staticcheck
-	{v1.PublicKeyDetails_PKIX_ECDSA_P521_SHA_512, ECDSA, crypto.SHA512, v1.HashAlgorithm_SHA2_512, elliptic.P521(), "ecdsa-sha2-512-nistp521"},
-	{v1.PublicKeyDetails_PKIX_ECDSA_P521_SHA_256, ECDSA, crypto.SHA256, v1.HashAlgorithm_SHA2_256, elliptic.P521(), "ecdsa-sha2-256-nistp521"}, //nolint:staticcheck
-	{v1.PublicKeyDetails_PKIX_ED25519, ED25519, crypto.Hash(0), v1.HashAlgorithm_HASH_ALGORITHM_UNSPECIFIED, nil, "ed25519"},
-	{v1.PublicKeyDetails_PKIX_ED25519_PH, ED25519, crypto.SHA512, v1.HashAlgorithm_SHA2_512, nil, "ed25519-ph"},
+	{v1.PublicKeyDetails_PKIX_RSA_PKCS1V15_2048_SHA256, RSA, crypto.SHA256, v1.HashAlgorithm_SHA2_256, RSAKeySize(2048), "rsa-sign-pkcs1-2048-sha256", OIDRSAPKCS1v15SHA256},
+	{v1.PublicKeyDetails_PKIX_RSA_PKCS1V15_3072_SHA256, RSA, crypto.SHA256, v1.HashAlgorithm_SHA2_256, RSAKeySize(3072), "rsa-sign-pkcs1-3072-sha256", OIDRSAPKCS1v15SHA256},
+	{v1.PublicKeyDetails_PKIX_RSA_PKCS1V15_4096_SHA256, RSA, crypto.SHA256, v1.HashAlgorithm_SHA2_256, RSAKeySize(4096), "rsa-sign-pkcs1-4096-sha256", OIDRSAPKCS1v15SHA256},
+	{v1.PublicKeyDetails_PKIX_RSA_PSS_2048_SHA256, RSA, crypto.SHA256, v1.HashAlgorithm_SHA2_256, RSAKeySize(2048), "rsa-sign-pss-2048-sha256", OIDRSAPSS},
+	{v1.PublicKeyDetails_PKIX_RSA_PSS_3072_SHA256, RSA, crypto.SHA256, v1.HashAlgorithm_SHA2_256, RSAKeySize(3072), "rsa-sign-pss-3072-sha256", OIDRSAPSS},
+	{v1.PublicKeyDetails_PKIX_RSA_PSS_4096_SHA256, RSA, crypto.SHA256, v1.HashAlgorithm_SHA2_256, RSAKeySize(4096), "rsa-sign-pss-4096-sha256", OIDRSAPSS},
+	{v1.PublicKeyDetails_PKIX_ECDSA_P256_SHA_256, ECDSA, crypto.SHA256, v1.HashAlgorithm_SHA2_256, elliptic.P256(), "ecdsa-sha2-256-nistp256", OIDECDSAWithSHA256},
+	{v1.PublicKeyDetails_PKIX_ECDSA_P384_SHA_384, ECDSA, crypto.SHA384, v1.HashAlgorithm_SHA2_384, elliptic.P384(), "ecdsa-sha2-384-nistp384", OIDECDSAWithSHA384},
+	{v1.PublicKeyDetails_PKIX_ECDSA_P384_SHA_256, ECDSA, crypto.SHA256, v1.HashAlgorithm_SHA2_256, elliptic.P384(), "ecdsa-sha2-256-nistp384", OIDECDSAWithSHA256}, //nolint:staticcheck
+	{v1.PublicKeyDetails_PKIX_ECDSA_P521_SHA_512, ECDSA, crypto.SHA512, v1.HashAlgorithm_SHA2_512, elliptic.P521(), "ecdsa-sha2-512-nistp521", OIDECDSAWithSHA512},
+	{v1.PublicKeyDetails_PKIX_ECDSA_P521_SHA_256, ECDSA, crypto.SHA256, v1.HashAlgorithm_SHA2_256, elliptic.P521(), "ecdsa-sha2-256-nistp521", OIDECDSAWithSHA256}, //nolint:staticcheck
+	{v1.PublicKeyDetails_PKIX_ED25519, ED25519, crypto.Hash(0), v1.HashAlgorithm_HASH_ALGORITHM_UNSPECIFIED, nil, "ed25519", OIDEd25519},
+	{v1.PublicKeyDetails_PKIX_ED25519_PH, ED25519, crypto.SHA512, v1.HashAlgorithm_SHA2_512, nil, "ed25519-ph", OIDEd25519},
 }
 
 // AlgorithmRegistryConfig represents a set of permitted algorithms for a given Sigstore service or component.
@@ -184,6 +265,18 @@ func GetAlgorithmDetails(knownSignatureAlgorithm v1.PublicKeyDetails) (Algorithm
 		}
 	}
 	return AlgorithmDetails{}, fmt.Errorf("could not find algorithm details for known signature algorithm: %s", knownSignatureAlgorithm)
+}
+
+// SupportedSignatureAlgorithms returns the identifiers of all currently registered
+// signature algorithms available for key generation, excluding ED25519_PH.
+func SupportedSignatureAlgorithms() []v1.PublicKeyDetails {
+	out := make([]v1.PublicKeyDetails, 0, len(supportedAlgorithms))
+	for _, a := range supportedAlgorithms {
+		if a.knownAlgorithm != v1.PublicKeyDetails_PKIX_ED25519_PH {
+			out = append(out, a.knownAlgorithm)
+		}
+	}
+	return out
 }
 
 // NewAlgorithmRegistryConfig creates a new AlgorithmRegistryConfig for a set of permitted signature algorithms.
@@ -251,50 +344,7 @@ func ParseSignatureAlgorithmFlag(flag string) (v1.PublicKeyDetails, error) {
 // with Ed25519ph. The Hash option is ignored if passed, because each of the
 // supported algorithms already has a default hash.
 func GetDefaultPublicKeyDetails(publicKey crypto.PublicKey, opts ...LoadOption) (v1.PublicKeyDetails, error) {
-	var rsaPSSOptions *rsa.PSSOptions
-	var useED25519ph bool
-	for _, o := range opts {
-		o.ApplyED25519ph(&useED25519ph)
-		o.ApplyRSAPSS(&rsaPSSOptions)
-	}
-
-	switch pk := publicKey.(type) {
-	case *rsa.PublicKey:
-		if rsaPSSOptions != nil {
-			switch pk.Size() * 8 {
-			case 2048:
-				return v1.PublicKeyDetails_PKIX_RSA_PSS_2048_SHA256, nil
-			case 3072:
-				return v1.PublicKeyDetails_PKIX_RSA_PSS_3072_SHA256, nil
-			case 4096:
-				return v1.PublicKeyDetails_PKIX_RSA_PSS_4096_SHA256, nil
-			}
-		} else {
-			switch pk.Size() * 8 {
-			case 2048:
-				return v1.PublicKeyDetails_PKIX_RSA_PKCS1V15_2048_SHA256, nil
-			case 3072:
-				return v1.PublicKeyDetails_PKIX_RSA_PKCS1V15_3072_SHA256, nil
-			case 4096:
-				return v1.PublicKeyDetails_PKIX_RSA_PKCS1V15_4096_SHA256, nil
-			}
-		}
-	case *ecdsa.PublicKey:
-		switch pk.Curve {
-		case elliptic.P256():
-			return v1.PublicKeyDetails_PKIX_ECDSA_P256_SHA_256, nil
-		case elliptic.P384():
-			return v1.PublicKeyDetails_PKIX_ECDSA_P384_SHA_384, nil
-		case elliptic.P521():
-			return v1.PublicKeyDetails_PKIX_ECDSA_P521_SHA_512, nil
-		}
-	case ed25519.PublicKey:
-		if useED25519ph {
-			return v1.PublicKeyDetails_PKIX_ED25519_PH, nil
-		}
-		return v1.PublicKeyDetails_PKIX_ED25519, nil
-	}
-	return v1.PublicKeyDetails_PUBLIC_KEY_DETAILS_UNSPECIFIED, errors.New("unsupported public key type")
+	return signatureLoader.GetDefaultPublicKeyDetails(publicKey, opts...)
 }
 
 // GetDefaultAlgorithmDetails returns the default algorithm details for a given

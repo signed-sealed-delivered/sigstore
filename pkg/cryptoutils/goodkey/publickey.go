@@ -26,9 +26,12 @@ import (
 	"fmt"
 
 	"github.com/letsencrypt/boulder/goodkey"
+	"github.com/sigstore/sigstore/pkg/signature"
 )
 
-// ValidatePubKey validates the parameters of an RSA, ECDSA, or ED25519 public key.
+// ValidatePubKey validates the parameters of a public key.
+// RSA and ECDSA keys are checked against the boulder/goodkey policy (size, weak
+// key detection, curve validity). Any other recognised key passes unconditionally.
 func ValidatePubKey(pub crypto.PublicKey) error {
 	// goodkey policy enforces:
 	// * RSA
@@ -71,7 +74,12 @@ func ValidatePubKey(pub crypto.PublicKey) error {
 	case ed25519.PublicKey:
 		return validateEd25519Key(pk)
 	}
-	return fmt.Errorf("unsupported public key type: %T", pub)
+
+	// For any other key type, accept it if the algorithm registry recognises it.
+	if _, err := signature.GetDefaultAlgorithmDetails(pub); err != nil {
+		return fmt.Errorf("unsupported public key type: %T", pub)
+	}
+	return nil
 }
 
 // No validations currently, ED25519 supports only one key size.
