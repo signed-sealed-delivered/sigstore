@@ -32,9 +32,9 @@ type pqSignatureLoader struct {
 }
 
 func init() {
-	// Replace the global instance with PQ-aware implementation
+	// Wrap whatever loader is already installed.
 	signatureLoader = &pqSignatureLoader{
-		classical: &defaultSignatureLoader{},
+		classical: signatureLoader,
 	}
 }
 
